@@ -4,7 +4,8 @@ service cloud.firestore {
 
     function signed() { return request.auth != null && request.auth.token.email is string; }
     function em() { return request.auth.token.email; }
-    function isJefe() { return signed() && em() in ['j.gina@incentivos-tyt.app', 'j.cesar@incentivos-tyt.app']; }
+    function isAdmin() { return signed() && em() == 'admin@incentivos-tyt.app'; }
+    function isJefe() { return signed() && em() in ['j.gina@incentivos-tyt.app', 'j.cesar@incentivos-tyt.app', 'admin@incentivos-tyt.app']; }
     function marcas() { return ['honor','huawei','kalley','motorola','oppo','samsung','tcl','tecno','vivo','xiaomi','zte','tecnologia']; }
     function aliados() { return ['altycom-barranquilla','conexiones-digitales','conexiones-digitales-barranquilla','contactmaster-bpo-manizales','cos-barranquilla','gnp-cali','voicetech-medellin','bentoint','cos-bogota','one-contact-bogota','vector-bogota','asiste-ing','gnp','arcos-bogota','atento-bogota']; }
     function isEsp() { return signed() && em() in ['e.correa-ramirez-oscar-ivan@incentivos-tyt.app', 'e.vargas-martinez-jorge-andres@incentivos-tyt.app', 'e.velasquez-moreno-john-fernando@incentivos-tyt.app', 'e.martinez-poveda-carlos-andres@incentivos-tyt.app', 'e.zapata-gonzalez-vladimir@incentivos-tyt.app']; }
@@ -14,7 +15,7 @@ service cloud.firestore {
     // Incentivos que suben las marcas (completos, con pagos de aliado, staff y asesor)
     match /items/{id} {
       allow read: if isJefe() || isEsp() || isMarca(resource.data.ms);
-      allow create: if isMarca(request.resource.data.ms)
+      allow create: if (isMarca(request.resource.data.ms) || (isAdmin() && request.resource.data.ms in marcas()))
                     && request.resource.data.estado == 'pendiente'
                     && request.resource.data.mes is string;
       // El jefe aprueba o rechaza; la marca solo puede corregir y reenviar lo rechazado
@@ -40,14 +41,14 @@ service cloud.firestore {
     }
     match /logos/{ms} {
       allow read: if signed();
-      allow write: if isMarca(ms) && request.resource.data.data is string
+      allow write: if (isMarca(ms) || (isAdmin() && ms in marcas())) && request.resource.data.data is string
                    && request.resource.data.data.size() < 300000;
     }
 
     // Imágenes de las ofertas
     match /imgs/{id} {
       allow read: if signed();
-      allow create: if isMarca(request.resource.data.ms) && request.resource.data.data is string
+      allow create: if (isMarca(request.resource.data.ms) || isAdmin()) && request.resource.data.data is string
                     && request.resource.data.data.size() < 1000000;
       allow delete: if isJefe();
     }

@@ -94,12 +94,14 @@ const MARCAS=["HONOR","HUAWEI","KALLEY","MOTOROLA","OPPO","SAMSUNG","TCL","TECNO
 const JEFES=["Gina Bermúdez","César"];
 const ESPS=["CORREA RAMIREZ OSCAR IVAN","VARGAS MARTINEZ JORGE ANDRES","VELASQUEZ MORENO JOHN FERNANDO","MARTINEZ POVEDA CARLOS ANDRES","ZAPATA GONZALEZ VLADIMIR"];
 const DOM="incentivos-tyt.app";
+const ADMIN="Administrador TYT",ADMIN_EMAIL="admin@incentivos-tyt.app";
 const slug=s=>s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
 const JEFE_EMAIL={"Gina Bermúdez":"j.gina@"+DOM,"César":"j.cesar@"+DOM};
 const MS=Object.fromEntries(MARCAS.map(m=>[slug(m),m])),AS=Object.fromEntries(ALIADOS.map(a=>[slug(a),a])),ES=Object.fromEntries(ESPS.map(e=>[slug(e),e]));
-const emailOf=(r,n)=>r==="brand"?`m.${slug(n)}@${DOM}`:r==="ali"?`a.${slug(n)}@${DOM}`:r==="esp"?`e.${slug(n)}@${DOM}`:JEFE_EMAIL[n];
+const emailOf=(r,n)=>r==="adm"?ADMIN_EMAIL:r==="brand"?`m.${slug(n)}@${DOM}`:r==="ali"?`a.${slug(n)}@${DOM}`:r==="esp"?`e.${slug(n)}@${DOM}`:JEFE_EMAIL[n];
 function userFromEmail(em){
   em=(em||"").toLowerCase();
+  if(em===ADMIN_EMAIL)return{role:"adm",name:ADMIN};
   const j=Object.entries(JEFE_EMAIL).find(([,e])=>e===em);if(j)return{role:"jefe",name:j[0]};
   if(!em.endsWith("@"+DOM))return null;
   const l=em.split("@")[0],k=l.slice(2);
@@ -133,7 +135,7 @@ const onDay=(it,k)=>it.tipo==="dia"?it.d.fecha===k:it.tipo==="oferta"?(it.d.desd
 const sumMetas=d=>{const v=Object.values(d?.metas||{});return{u:v.reduce((s,m)=>s+mU(m),0),m:v.reduce((s,m)=>s+mM(m),0)}};
 
 const db={imgs:{},items:[],cal:{},logos:{},perfil:null};
-const S={user:null,tab:null,lin:"Todas",rej:null,dia:null,mes:mesInicial(),pw:false,busy:false,creados:null,fM:"",fD:"",fA:"",calDay:"",ofImg:"",ofImgId:"",edit:null};
+const S={atab:"pendiente",ab:"",user:null,tab:null,lin:"Todas",rej:null,dia:null,mes:mesInicial(),pw:false,busy:false,creados:null,fM:"",fD:"",fA:"",calDay:"",ofImg:"",ofImgId:"",edit:null};
 const app=document.getElementById("app");
 const toast=t=>{const e=document.getElementById("toast");e.textContent=t;e.classList.add("on");clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove("on"),3200)};
 const ERR={"permission-denied":"No tienes permiso para esta acción.","auth/invalid-credential":"Usuario o contraseña incorrecta.","auth/wrong-password":"Usuario o contraseña incorrecta.","auth/user-not-found":"Usuario o contraseña incorrecta.","auth/invalid-login-credentials":"Usuario o contraseña incorrecta.","auth/too-many-requests":"Demasiados intentos. Espera unos minutos e inténtalo de nuevo.","auth/network-request-failed":"Sin conexión con el servidor. Revisa tu internet.","unavailable":"Sin conexión con el servidor. Revisa tu internet.","auth/weak-password":"La contraseña debe tener mínimo 6 caracteres.","auth/requires-recent-login":"Por seguridad, sal y vuelve a entrar antes de cambiar la contraseña."};
@@ -148,7 +150,7 @@ async function loadCommon(){
 }
 async function loadMonth(){
   const r=S.user.role;let q;
-  if(r==="jefe"||r==="esp")q=query(collection(fs,"items"),where("mes","==",S.mes));
+  if(r==="jefe"||r==="adm"||r==="esp")q=query(collection(fs,"items"),where("mes","==",S.mes));
   else if(r==="brand")q=query(collection(fs,"items"),where("ms","==",slug(S.user.name)),where("mes","==",S.mes));
   else q=query(collection(fs,"pub_ali"),where("as","==",slug(S.user.name)),where("mes","==",S.mes));
   const s=await getDocs(q);db.items=s.docs.map(d=>({id:d.id,...d.data()}));
@@ -160,7 +162,7 @@ async function loadMonth(){
 async function startSession(u){
   const usr=userFromEmail(u.email);
   if(!usr){await signOut(auth);toast("Este usuario no tiene un perfil en la plataforma.");return}
-  Object.assign(S,{user:usr,tab:null,fM:"",fD:"",fA:"",calDay:"",dia:null,lin:"Todas",pw:false,creados:null,edit:null,ofImg:"",ofImgId:""});
+  Object.assign(S,{atab:"pendiente",ab:"",user:usr,tab:null,fM:"",fD:"",fA:"",calDay:"",dia:null,lin:"Todas",pw:false,creados:null,edit:null,ofImg:"",ofImgId:""});
   app.innerHTML=`<div class="wrap"><div class="empty">Cargando…</div></div>`;
   try{const p=await getDoc(doc(fs,"perfil",u.uid));db.perfil=p.exists()?p.data():null;await loadCommon();await loadMonth()}
   catch(e){console.error(e);toast(errMsg(e))}
@@ -181,10 +183,10 @@ async function aprobar(it){
 }
 const genPw=()=>{const c="ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";return[...crypto.getRandomValues(new Uint32Array(10))].map(x=>c[x%c.length]).join("")};
 async function crearUsuarios(){
-  const list=[...JEFES.map(j=>["jefe",j]),...ESPS.map(e=>["esp",e]),...MARCAS.map(m=>["brand",m]),...ALIADOS.map(a=>["ali",a])].filter(([r,n])=>!(r==="jefe"&&n===S.user.name));
+  const list=[...(S.user.role==="adm"?[]:[["adm",ADMIN]]),...JEFES.map(j=>["jefe",j]),...ESPS.map(e=>["esp",e]),...MARCAS.map(m=>["brand",m]),...ALIADOS.map(a=>["ali",a])].filter(([r,n])=>!(r==="jefe"&&n===S.user.name));
   const sa=secAuth(),out=[];S.creados={prog:0,total:list.length,rows:out};render();
   for(const[r,n]of list){
-    const pw=genPw(),label=({jefe:"Jefe: ",esp:"Especialista: ",brand:"Marca: ",ali:"Aliado: "})[r]+(r==="brand"?nom(n):n);
+    const pw=genPw(),label=({adm:"Administrador: ",jefe:"Jefe: ",esp:"Especialista: ",brand:"Marca: ",ali:"Aliado: "})[r]+(r==="brand"?nom(n):n);
     try{await createUserWithEmailAndPassword(sa,emailOf(r,n),pw);out.push({label,pw});await signOut(sa)}
     catch(e){out.push({label,err:e.code==="auth/email-already-in-use"?"Ya existía (no se cambió)":errMsg(e)});if(e.code==="auth/too-many-requests")break}
     S.creados.prog++;render();await new Promise(z=>setTimeout(z,350));
@@ -237,8 +239,10 @@ function abrirPDFAliado(a){
 const logo=(m,big)=>db.logos[m]?`<img class="logo${big?" lg":""}" src="${db.logos[m]}" alt="Logo ${esc(nom(m))}">`:`<span class="logo${big?" lg":""}" aria-hidden="true">${esc(nom(m).slice(0,2).toUpperCase())}</span>`;
 const forAli=(it,a)=>it.tipo==="meta"?hasM(it.d.metas?.[a]):(it.d.aliados==="todos"||(it.d.aliados||[]).includes(a));
 const calName=x=>x.marca==="TECNOLOGIA"?(x.tec||"Tecnología"):nom(x.marca);
-const myEntry=k=>(db.cal[k]||[]).find(x=>x.marca===S.user.name);
+const myEntry=k=>(db.cal[k]||[]).find(x=>x.marca===curBrand());
 const myDays=()=>Object.keys(db.cal).filter(k=>k.startsWith(S.mes)&&myEntry(k)).sort();
+const isJefeLike=()=>S.user&&(S.user.role==="jefe"||S.user.role==="adm");
+const curBrand=()=>S.user.role==="brand"?S.user.name:S.ab;
 const nomIt=it=>nom(it.marca)+(it.d?.tec?" ("+it.d.tec+")":"");
 function payTable(p){const pr=(p||[]).some(x=>x.premio);return`<table class="stack"><thead><tr><th>Referencia</th><th class="n">Pago aliado</th><th class="n">Pago staff</th><th class="n">Pago asesor</th>${pr?"<th>Premio</th>":""}</tr></thead><tbody>${(p||[]).map(r=>`<tr><td>${esc(r.ref)}</td><td class="n">${money(r.ali)}</td><td class="n">${money(r.staff)}</td><td class="n">${money(r.ase)}</td>${pr?`<td>${esc(r.premio||"—")}</td>`:""}</tr>`).join("")}</tbody></table>`}
 function metaBlock(d,ali,txt){
@@ -261,8 +265,9 @@ function itemCard(it,mode,ali){
   if(mode==="brand"&&it.estado==="rechazado")actions=`<div class="row" style="margin-top:12px"><button class="btn" data-act="edit" data-id="${it.id}">Corregir y reenviar</button></div>`;
   if(mode!=="ali"&&it.estado==="aprobado")actions+=`<div class="row" style="margin-top:12px"><button class="btn sec sm" data-act="pdf" data-id="${it.id}">Descargar PDF del aprobado</button></div>`;
   const st=it.estado==="aprobado"&&it.por?` por ${esc(it.por)}`:"";
+  const carg=it.cargadoPor&&mode!=="ali"?`<p class="note">Cargado por ${esc(it.cargadoPor)} a nombre de ${esc(nom(it.marca))}.</p>`:"";
   const prev=it.ultimoRechazo&&it.estado==="pendiente"&&mode!=="ali"?`<p class="note"><b>Reenviado después de un rechazo.</b> Motivo anterior: ${esc(it.ultimoRechazo)}</p>`:"";
-  return`<div class="card"><div class="row" style="justify-content:space-between"><div class="row">${logo(it.marca)}<h3>${esc(nomIt(it))} · ${TIPOS[it.tipo]}</h3></div>${mode==="ali"?`<span class="tag">${linea(it.marca)}</span>`:`<span class="pill p-${it.estado}">${it.estado[0].toUpperCase()+it.estado.slice(1)}${st}</span>`}</div>${it.coment&&it.estado==="rechazado"?`<p class="note" style="color:var(--pki)"><b>Comentario del jefe:</b> ${esc(it.coment)}</p>`:""}${prev}${detail(it,mode==="ali"?S.user.name:(ali||null))}${actions}</div>`;
+  return`<div class="card"><div class="row" style="justify-content:space-between"><div class="row">${logo(it.marca)}<h3>${esc(nomIt(it))} · ${TIPOS[it.tipo]}</h3></div>${mode==="ali"?`<span class="tag">${linea(it.marca)}</span>`:`<span class="pill p-${it.estado}">${it.estado[0].toUpperCase()+it.estado.slice(1)}${st}</span>`}</div>${it.coment&&it.estado==="rechazado"?`<p class="note" style="color:var(--pki)"><b>Comentario del jefe:</b> ${esc(it.coment)}</p>`:""}${carg}${prev}${detail(it,mode==="ali"?S.user.name:(ali||null))}${actions}</div>`;
 }
 function tabs(list){if(!list.some(t=>t[0]===S.tab))S.tab=list[0][0];return`<div class="tabs" role="tablist">${list.map(([k,l])=>`<button class="tab" role="tab" aria-selected="${S.tab===k}" data-tab="${k}">${l}</button>`).join("")}</div>`}
 function calendar(sel){
@@ -328,13 +333,13 @@ const imgBox=()=>`<h3 style="margin:18px 0 4px">Imagen (opcional)</h3><p class="
 const editHead=E=>E?`<div class="card" style="background:var(--am);border-color:transparent"><b style="color:var(--ami)">Estás corrigiendo un incentivo rechazado.</b>${E.coment?`<p class="note" style="color:var(--ami)">Motivo del rechazo: ${esc(E.coment)}</p>`:""}<button type="button" class="btn sec sm" data-act="editx" style="margin-top:8px">Cancelar corrección</button></div>`:"";
 const sendBtn=(E,txt)=>`<button class="btn" style="margin-top:14px;width:100%">${E?"Reenviar a aprobación":txt}</button>`;
 function brandForm(E){
-  const m=S.user.name,d=E?.d||{};
+  const m=curBrand(),d=E?.d||{};
   if(S.tab==="meta")return`${editHead(E)}<form class="card pn" id="f"><h2>${E?"Corregir meta volante":"Nueva meta volante de "+mesCorto(S.mes)}</h2><p class="mut">Formato único: meta, categoría y premio por aliado, pagos y condiciones.</p>${xlsBox("meta")}<div class="grid"><div><label for="d1">Desde</label><input id="d1" type="date" value="${d.desde||S.mes+"-01"}" required></div><div><label for="d2">Hasta</label><input id="d2" type="date" value="${d.hasta||S.mes+"-"+lastDay(S.mes)}" required></div></div>${metaFields(false,d.metas)}${payEditor(d.pagos,false)}<label for="cond" style="margin-top:16px">Condiciones (corte, fecha de pago, con o sin IVA)</label><textarea id="cond">${esc(d.cond||"")}</textarea>${sendBtn(E,"Enviar a aprobación")}</form>`;
   if(S.tab==="dia"){const days=myDays();
     if(E&&!days.includes(d.fecha))days.push(d.fecha);
     if(!days.length)return`<div class="empty">TYT todavía no te ha asignado días de marca en ${mesCorto(S.mes)}. Cuando el jefe de canal te asigne días, aparecerán aquí.</div>`;
     if(E)S.dia=d.fecha;if(!days.includes(S.dia))S.dia=days[0];
-    const st=k=>{const l=db.items.filter(i=>i.tipo==="dia"&&i.d.fecha===k);if(!l.length)return"Sin concurso";const c=e=>l.filter(i=>i.estado===e).length;return[c("aprobado")&&c("aprobado")+" aprobado",c("pendiente")&&c("pendiente")+" pendiente",c("rechazado")&&c("rechazado")+" rechazado"].filter(Boolean).join(" · ")};
+    const st=k=>{const l=db.items.filter(i=>i.marca===m&&i.tipo==="dia"&&i.d.fecha===k);if(!l.length)return"Sin concurso";const c=e=>l.filter(i=>i.estado===e).length;return[c("aprobado")&&c("aprobado")+" aprobado",c("pendiente")&&c("pendiente")+" pendiente",c("rechazado")&&c("rechazado")+" rechazado"].filter(Boolean).join(" · ")};
     const tec=myEntry(S.dia)?.tec||d.tec||"";
     return`${E?"":`<div class="card"><h2>Tus días de marca</h2><p class="mut">Elige el día y monta un concurso distinto para cada uno.</p><div class="days">${days.sort().map(k=>`<button type="button" class="day${S.dia===k?" on":""}" data-day="${k}"><b>${fdate(k)}</b>${myEntry(k)?.tec?`<span>${esc(myEntry(k).tec)}</span><br>`:""}<span>${st(k)}</span></button>`).join("")}</div></div>`}${editHead(E)}<form class="card pn" id="f"><h2>${E?"Corregir concurso":"Concurso"} del ${fdate(S.dia)}${tec?" · "+esc(tec):""}</h2><p class="mut">Este concurso aplica solo para ese día.</p>${xlsBox("dia")}<input type="hidden" id="fecha" value="${S.dia}"><label for="tit">Nombre del concurso</label><input id="tit" required placeholder="Ej.: ${nom(m)} Day"${val(d.titulo)}>${aliPick(d.aliados)}<h3 style="margin:18px 0 4px">Meta del día</h3><p class="note" style="margin:0 0 8px">Si el concurso exige una meta, escríbela por aliado igual que en la meta volante.</p>${metaFields(true,d.metas)}${imgBox()}${payEditor(d.pagos,false)}<label for="cond" style="margin-top:16px">Condiciones</label><textarea id="cond">${esc(d.cond||"")}</textarea>${sendBtn(E,"Enviar concurso del "+fdate(S.dia)+" a aprobación")}</form>`}
   return`${editHead(E)}<form class="card pn" id="f"><h2>${E?"Corregir oferta":"Nueva oferta específica"}</h2><p class="mut">Incentivos puntuales, como “hoy pagamos $25.000 por esta referencia”.</p><div class="grid"><div style="grid-column:1/-1"><label for="tit">Título de la oferta</label><input id="tit" required${val(d.titulo)}></div><div><label for="d1">Desde</label><input id="d1" type="date" min="${S.mes}-01" max="${S.mes}-${lastDay(S.mes)}" required${val(d.desde)}></div><div><label for="d2">Hasta</label><input id="d2" type="date" required${val(d.hasta)}></div></div>${imgBox()}${aliPick(d.aliados)}${payEditor(d.pagos,true)}<label for="cond" style="margin-top:16px">Condiciones</label><textarea id="cond">${esc(d.cond||"")}</textarea>${sendBtn(E,"Enviar a aprobación")}</form>`;
@@ -343,16 +348,16 @@ function viewBrand(){
   if(!["meta","dia","oferta"].includes(S.tab))S.tab="meta";
   const E=S.edit?db.items.find(i=>i.id===S.edit):null;
   if(S.tab==="dia"&&!E){const ds=myDays();if(!ds.includes(S.dia))S.dia=ds[0]||null}
-  const has=!!db.logos[S.user.name];
-  const lg=`<div class="card row" style="justify-content:space-between"><div class="row">${logo(S.user.name,1)}<div><h3>${nom(S.user.name)}</h3><span class="mut">${has?"Este logo lo ven los jefes, especialistas y aliados.":"Sube el logo de tu marca (PNG o JPG)."}</span></div></div><label class="btn sec sm" style="margin:0;color:var(--ink)">${has?"Cambiar logo":"Subir logo"}<input type="file" id="logoin" accept="image/*" hidden></label></div>`;
+  const B=curBrand(),has=!!db.logos[B];
+  const lg=`<div class="card row" style="justify-content:space-between"><div class="row">${logo(B,1)}<div><h3>${nom(B)}</h3><span class="mut">${has?"Este logo lo ven los jefes, especialistas y aliados.":"Sube el logo de tu marca (PNG o JPG)."}</span></div></div><label class="btn sec sm" style="margin:0;color:var(--ink)">${has?"Cambiar logo":"Subir logo"}<input type="file" id="logoin" accept="image/*" hidden></label></div>`;
   const form=brandForm(E);
-  const mine=db.items.filter(i=>i.tipo===S.tab&&i.id!==S.edit&&(S.tab!=="dia"||i.d.fecha===S.dia)).sort((a,b)=>ts(b)-ts(a));
+  const mine=db.items.filter(i=>i.marca===B&&i.tipo===S.tab&&i.id!==S.edit&&(S.tab!=="dia"||i.d.fecha===S.dia)).sort((a,b)=>ts(b)-ts(a));
   return lg+tabs([["meta","Meta volante"],["dia","Días de marca"],["oferta","Ofertas"]])+form+`<h2 style="margin:22px 0 10px">${S.tab==="dia"&&S.dia?"Mis concursos del "+fdate(S.dia):"Mis envíos de "+mesCorto(S.mes)}</h2>`+(mine.length?mine.map(i=>itemCard(i,"brand")).join(""):`<div class="empty">Aún no has enviado ${({meta:"metas volantes",dia:"concursos",oferta:"ofertas"})[S.tab]} este mes.</div>`);
 }
 function viewUsuarios(){
   const c=S.creados;
   const tabla=c?`<div style="margin-top:14px">${c.done?"":`<p class="mut">Creando usuarios… ${c.prog} de ${c.total}</p>`}${c.rows.length?`<table class="stack"><thead><tr><th>Usuario</th><th>Contraseña</th></tr></thead><tbody>${c.rows.map(r=>`<tr><td>${esc(r.label)}</td><td>${r.pw?`<b style="font-family:monospace;font-size:16px">${r.pw}</b>`:`<span class="mut">${esc(r.err)}</span>`}</td></tr>`).join("")}</tbody></table>`:""}${c.done&&c.rows.some(r=>r.pw)?`<p class="note" style="color:var(--pki)"><b>Copia esta lista ahora:</b> las contraseñas no se vuelven a mostrar. Envía a cada usuario la suya por un canal privado.</p><button class="btn sec sm" data-act="copiar">Copiar lista</button>`:""}</div>`:"";
-  return`<div class="card pn"><h2>Crear usuarios</h2><p class="mut">Crea las cuentas de las 12 marcas, los 15 aliados, los 5 especialistas y el otro jefe, cada una con una contraseña aleatoria. Las cuentas que ya existen no se tocan.</p><button class="btn" data-act="crear"${c&&!c.done?" disabled":""}>Crear usuarios que falten</button>${tabla}</div>
+  return`<div class="card pn"><h2>Crear usuarios</h2><p class="mut">Crea las cuentas del administrador, las 12 marcas, los 15 aliados, los 5 especialistas y el otro jefe, cada una con una contraseña aleatoria. Las cuentas que ya existen no se tocan.</p><button class="btn" data-act="crear"${c&&!c.done?" disabled":""}>Crear usuarios que falten</button>${tabla}</div>
   <div class="card"><h2>Si alguien olvida su contraseña</h2><ol style="margin:8px 0 0;padding-left:20px;line-height:1.7"><li>Entra a <b>console.firebase.google.com</b>, proyecto incentivos-tyt, <b>Authentication &gt; Usuarios</b>.</li><li>Busca su usuario y elimínalo. Marcas: <code>m.oppo@${DOM}</code> · Aliados: <code>a.cos-bogota@${DOM}</code> · Especialistas: <code>e.zapata-gonzalez-vladimir@${DOM}</code>.</li><li>Vuelve aquí y pulsa <b>Crear usuarios que falten</b> para darle una contraseña nueva.</li></ol></div>`;
 }
 function viewJefe(){
@@ -386,6 +391,13 @@ function viewAli(){
   if(S.tab==="dia"){h+=`<div class="card"><h3 style="margin-bottom:4px">Calendario de días de marca</h3><p class="note" style="margin:0 0 10px">Toca un día para ver solo sus incentivos.</p>${calendar(S.calDay)}</div>`;const ds=daySel(vis,i=>itemCard(i,"ali"));if(ds)return h+ds}
   return h+(l.length?l.map(i=>itemCard(i,"ali")).join(""):`<div class="empty">No tienes ${PLUR[S.tab]} aprobadas${S.lin!=="Todas"?" en "+S.lin:""} en ${mesCorto(S.mes)}.</div>`);
 }
+function viewAdmin(){
+  const at=[["pendiente","Aprobar"],["cargar","Cargar incentivos"]];
+  let h=`<div class="tabs" role="tablist" style="margin-bottom:10px">${at.map(([k,l])=>`<button class="tab" role="tab" aria-selected="${(S.atab==="cargar")===(k==="cargar")}" data-atab="${k}">${l}</button>`).join("")}</div>`;
+  if(S.atab!=="cargar")return h+viewJefe();
+  h+=`<div class="card pn"><label for="ab">Marca a nombre de la cual cargas</label><select id="ab"><option value="">Elige la marca</option>${MARCAS.map(m=>`<option value="${m}"${S.ab===m?" selected":""}>${nom(m)}</option>`).join("")}</select><p class="note">Lo que cargues queda a nombre de esa marca, marcado como cargado por el administrador, y pasa a Pendientes para aprobación.</p></div>`;
+  return h+(S.ab?viewBrand():`<div class="empty">Elige una marca para cargar sus metas volantes, días de marca u ofertas.</div>`);
+}
 function viewEsp(){
   const a=S.fA,vis=db.items.filter(i=>(!a||forAli(i,a))&&(S.lin==="Todas"||linea(i.marca)===S.lin));
   let h=`<div class="row" style="justify-content:space-between;margin-bottom:12px"><h1>Incentivos aprobados de ${mesCorto(S.mes)}</h1>${linBtns()}</div>`;
@@ -398,7 +410,7 @@ function viewEsp(){
 }
 function viewLogin(){
   const opt=(g,arr,f)=>`<optgroup label="${g}">${arr.map(x=>`<option value="${f}|${esc(x)}">${f==="brand"?nom(x):esc(x)}</option>`).join("")}</optgroup>`;
-  return`<div class="top"><b>Incentivos TYT</b><span>Metas volantes · Días de marca · Ofertas</span></div><div class="wrap"><div class="card login"><h1 style="margin-bottom:12px">Ingresar</h1><form id="flog"><p class="mut" style="margin-top:0">Cada marca ve solo lo suyo, los jefes de canal aprueban, los especialistas consultan y cada aliado ve únicamente sus incentivos aprobados.</p><label for="u">Usuario</label><select id="u">${opt("Marcas",MARCAS,"brand")}${opt("Jefes de canal",JEFES,"jefe")}${opt("Especialistas",ESPS,"esp")}${opt("Aliados",ALIADOS,"ali")}</select><label for="pw" style="margin-top:12px">Contraseña</label><input id="pw" type="password" autocomplete="current-password" required><button class="btn" style="width:100%;margin-top:16px">Entrar</button><p class="note">Tu contraseña te la entrega el jefe de canal. Si la olvidas, pídele que la restablezca.</p></form><div class="row" style="margin-top:10px"><a class="btn sec sm" style="text-decoration:none;display:inline-flex;align-items:center" href="instructivo.pdf" target="_blank" rel="noopener">Ver instructivo (PDF)</a></div></div></div>`;
+  return`<div class="top"><b>Incentivos TYT</b><span>Metas volantes · Días de marca · Ofertas</span></div><div class="wrap"><div class="card login"><h1 style="margin-bottom:12px">Ingresar</h1><form id="flog"><p class="mut" style="margin-top:0">Cada marca ve solo lo suyo, los jefes de canal aprueban, los especialistas consultan y cada aliado ve únicamente sus incentivos aprobados.</p><label for="u">Usuario</label><select id="u">${opt("Marcas",MARCAS,"brand")}${opt("Administración",[ADMIN],"adm")}${opt("Jefes de canal",JEFES,"jefe")}${opt("Especialistas",ESPS,"esp")}${opt("Aliados",ALIADOS,"ali")}</select><label for="pw" style="margin-top:12px">Contraseña</label><input id="pw" type="password" autocomplete="current-password" required><button class="btn" style="width:100%;margin-top:16px">Entrar</button><p class="note">Tu contraseña te la entrega el jefe de canal. Si la olvidas, pídele que la restablezca.</p></form><div class="row" style="margin-top:10px"><a class="btn sec sm" style="text-decoration:none;display:inline-flex;align-items:center" href="instructivo.pdf" target="_blank" rel="noopener">Ver instructivo (PDF)</a></div></div></div>`;
 }
 function pwPanel(){
   if(S.pw)return`<form class="card pn" id="fpw"><h2>Cambiar contraseña</h2><div class="grid" style="margin-top:10px"><div><label for="p0">Contraseña actual</label><input id="p0" type="password" autocomplete="current-password" required></div><div><label for="p1">Nueva contraseña</label><input id="p1" type="password" autocomplete="new-password" minlength="6" required></div><div><label for="p2">Repite la nueva</label><input id="p2" type="password" autocomplete="new-password" minlength="6" required></div></div><p class="note">Mínimo 6 caracteres.</p><div class="row" style="margin-top:12px"><button class="btn">Guardar contraseña</button><button type="button" class="btn sec" data-act="pw-x">Cancelar</button></div></form>`;
@@ -408,9 +420,9 @@ function pwPanel(){
 const mesBar=()=>`<div class="mesbar"><label for="mes">Mes</label><select id="mes">${meses().map(m=>`<option value="${m}"${m===S.mes?" selected":""}>${mesLabel(m)}${m===hoyMes()?" (actual)":""}${m<hoyMes()?" · cerrado":""}</option>`).join("")}</select><button class="btn sec sm" data-act="reload">Actualizar</button></div>`;
 function render(){
   if(!S.user){app.innerHTML=viewLogin();return}
-  const r={brand:"Marca",jefe:"Jefe de canal",ali:"Aliado",esp:"Especialista"}[S.user.role];
+  const r={brand:"Marca",jefe:"Jefe de canal",ali:"Aliado",esp:"Especialista",adm:"Administrador"}[S.user.role];
   const n=S.user.role==="brand"?nom(S.user.name):S.user.name;
-  const v={brand:viewBrand,jefe:viewJefe,ali:viewAli,esp:viewEsp}[S.user.role];
+  const v={brand:viewBrand,jefe:viewJefe,ali:viewAli,esp:viewEsp,adm:viewAdmin}[S.user.role];
   app.innerHTML=`<div class="top"><b>Incentivos TYT</b><div class="who"><span>${r}: <b>${esc(n)}</b></span><button class="btn sm" data-act="pw">Contraseña</button><button class="btn sm" data-act="out">Salir</button></div></div><div class="wrap">${mesBar()}${pwPanel()}${v()}</div>`;
 }
 
@@ -445,15 +457,16 @@ app.addEventListener("submit",async e=>{
     if(mes<MES0){toast("La plataforma arranca en diciembre de 2026. Revisa las fechas.");return}
     const editId=S.edit,E=editId?db.items.find(i=>i.id===editId):null;
     await act(async()=>{
-      if(S.tab!=="meta"&&S.ofImg){if(S.ofImgId&&db.imgs[S.ofImgId]===S.ofImg)d.img=S.ofImgId;else{const ref=doc(collection(fs,"imgs"));await setDoc(ref,{ms:slug(S.user.name),data:S.ofImg});d.img=ref.id;db.imgs[ref.id]=S.ofImg}}
+      if(S.tab!=="meta"&&S.ofImg){if(S.ofImgId&&db.imgs[S.ofImgId]===S.ofImg)d.img=S.ofImgId;else{const ref=doc(collection(fs,"imgs"));await setDoc(ref,{ms:slug(curBrand()),data:S.ofImg});d.img=ref.id;db.imgs[ref.id]=S.ofImg}}
       if(E)await updateDoc(doc(fs,"items",editId),{estado:"pendiente",d,mes,coment:"",por:"",ultimoRechazo:E.coment||"",reenviado:serverTimestamp()});
-      else await addDoc(collection(fs,"items"),{ms:slug(S.user.name),marca:S.user.name,tipo:S.tab,estado:"pendiente",d,mes,creado:serverTimestamp()});
+      else await addDoc(collection(fs,"items"),{ms:slug(curBrand()),marca:curBrand(),tipo:S.tab,estado:"pendiente",d,mes,creado:serverTimestamp(),...(S.user.role==="adm"?{cargadoPor:ADMIN}:{})});
       resetEdit();await loadMonth();render();window.scrollTo(0,0);
     },E?"Corregido y reenviado a aprobación.":mes===S.mes?"Enviado. Queda pendiente de aprobación.":`Enviado a ${mesLabel(mes)}. Queda pendiente de aprobación.`);
   }
 });
 app.addEventListener("click",async e=>{
-  const t=e.target.closest("[data-tab],[data-lin],[data-act],[data-day],[data-cal]");if(!t)return;
+  const t=e.target.closest("[data-tab],[data-atab],[data-lin],[data-act],[data-day],[data-cal]");if(!t)return;
+  if(t.dataset.atab){S.atab=t.dataset.atab;S.tab=null;S.rej=null;S.calDay="";resetEdit();render();return}
   if(t.dataset.tab){S.tab=t.dataset.tab;S.rej=null;resetEdit();render();return}
   if(t.dataset.day){S.dia=t.dataset.day;resetEdit();render();return}
   if(t.dataset.cal){S.calDay=S.calDay===t.dataset.cal?"":t.dataset.cal;render();if(S.calDay)document.querySelector(".cal")?.closest(".card")?.nextElementSibling?.scrollIntoView({behavior:"smooth",block:"start"});return}
@@ -485,6 +498,7 @@ app.addEventListener("change",async e=>{
   const x=e.target;
   if(x.id==="fm"){S.fM=x.value;render();return}
   if(x.id==="fd"){S.fD=x.value;render();return}
+  if(x.id==="ab"){S.ab=x.value;S.tab="meta";S.dia=null;resetEdit();render();return}
   if(x.id==="fa"){S.fA=x.value;S.calDay="";render();return}
   if(x.id==="cm"){const b=document.getElementById("tecbox");b.hidden=x.value!=="TECNOLOGIA";document.getElementById("ct").required=!b.hidden;if(!b.hidden)document.getElementById("ct").focus();return}
   if(x.id==="mes"){S.mes=x.value;S.dia=null;S.rej=null;S.fD="";S.calDay="";resetEdit();await act(async()=>{await loadMonth();render()});return}
@@ -497,7 +511,7 @@ app.addEventListener("change",async e=>{
     catch(err){console.error(err);toast(err.message==="plantilla"?"El archivo no tiene las hojas Datos, Metas y Pagos. Usa la plantilla de la plataforma.":"No se pudo leer el archivo. Guárdalo como Excel (.xlsx) e inténtalo de nuevo.")}
     return}
   if(x.id==="ofimgin"){const file=x.files[0];if(!file)return;x.value="";achicar(file,1200,900000).then(data=>{S.ofImg=data;document.getElementById("ofprev").innerHTML=`<img class="ofimg" src="${data}" alt="Vista previa"><button type="button" class="btn sec sm" data-act="ofimgx">Quitar imagen</button>`;x.closest("label").firstChild.textContent="Cambiar imagen"}).catch(()=>toast("No se pudo leer la imagen. Prueba con otro archivo JPG o PNG."));return}
-  if(x.id==="logoin"){const file=x.files[0];if(!file)return;x.value="";achicar(file,160,300000).then(data=>act(async()=>{await setDoc(doc(fs,"logos",slug(S.user.name)),{data});db.logos[S.user.name]=data;render()},"Logo actualizado")).catch(()=>toast("No se pudo leer la imagen"))}
+  if(x.id==="logoin"){const file=x.files[0];if(!file)return;x.value="";achicar(file,160,300000).then(data=>act(async()=>{await setDoc(doc(fs,"logos",slug(curBrand())),{data});db.logos[curBrand()]=data;render()},"Logo actualizado")).catch(()=>toast("No se pudo leer la imagen"))}
 });
 
 app.innerHTML=`<div class="wrap"><div class="empty">Cargando…</div></div>`;

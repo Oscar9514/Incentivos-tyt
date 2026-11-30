@@ -23,6 +23,7 @@ Plataforma de incentivos de marcas para aliados: metas volantes, días de marca 
 ## Cómo ingresa cada perfil
 
 - Marcas, jefes y aliados: eligen su nombre y escriben la contraseña que les entregó el jefe.
+- Administrador (1): carga incentivos a nombre de cualquier marca y los aprueba.
 - Especialistas (5): solo consultan. Eligen un aliado, ven sus incentivos aprobados y descargan PDF.
 
 ## Si alguien olvida su contraseña
