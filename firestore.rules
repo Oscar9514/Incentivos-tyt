@@ -7,7 +7,7 @@ service cloud.firestore {
     function isAdmin() { return signed() && em() == 'admin@incentivos-tyt.app'; }
     function isJefe() { return signed() && em() in ['j.gina@incentivos-tyt.app', 'j.cesar@incentivos-tyt.app', 'admin@incentivos-tyt.app']; }
     function marcas() { return ['honor','huawei','kalley','motorola','oppo','samsung','tcl','tecno','vivo','xiaomi','zte','tecnologia']; }
-    function aliados() { return ['altycom-barranquilla','conexiones-digitales','conexiones-digitales-barranquilla','contactmaster-bpo-manizales','cos-barranquilla','gnp-cali','voicetech-medellin','bentoint','cos-bogota','one-contact-bogota','vector-bogota','asiste-ing','gnp','arcos-bogota','atento-bogota']; }
+    function aliados() { return ['altycom-barranquilla','conexiones-digitales','conexiones-digitales-barranquilla','contactmaster-bpo-manizales','cos-barranquilla','gnp-cali','voicetech-medellin','bentoint','cos-bogota','one-contact-bogota','vector-bogota','asiste-ing','gnp','arcos-bogota','atento-bogota','flexibleos']; }
     function isEsp() { return signed() && em() in ['e.correa-ramirez-oscar-ivan@incentivos-tyt.app', 'e.vargas-martinez-jorge-andres@incentivos-tyt.app', 'e.velasquez-moreno-john-fernando@incentivos-tyt.app', 'e.martinez-poveda-carlos-andres@incentivos-tyt.app', 'e.zapata-gonzalez-vladimir@incentivos-tyt.app']; }
     function isMarca(ms) { return signed() && ms in marcas() && em() == 'm.' + ms + '@incentivos-tyt.app'; }
     function isAliado(as) { return signed() && as in aliados() && em() == 'a.' + as + '@incentivos-tyt.app'; }
@@ -51,6 +51,28 @@ service cloud.firestore {
       allow create: if (isMarca(request.resource.data.ms) || isAdmin()) && request.resource.data.data is string
                     && request.resource.data.data.size() < 1000000;
       allow delete: if isJefe();
+    }
+
+    // PDF de soporte de las marcas (partido en partes). No lo ven los aliados.
+    match /adjuntos/{id} {
+      allow read: if isJefe() || isEsp() || isMarca(resource.data.ms);
+      allow create: if (isMarca(request.resource.data.ms) || (isAdmin() && request.resource.data.ms in marcas()))
+                    && request.resource.data.partes is int && request.resource.data.partes <= 12;
+    }
+    match /adjuntos_partes/{id} {
+      allow read: if isJefe() || isEsp() || isMarca(resource.data.ms);
+      allow create: if (isMarca(request.resource.data.ms) || (isAdmin() && request.resource.data.ms in marcas()))
+                    && request.resource.data.data is string && request.resource.data.data.size() < 800000;
+    }
+
+    // Versión del PDF de la marca para cada aliado (solo su fila). La genera el jefe al aprobar.
+    match /adj_ali/{id} {
+      allow read: if isJefe() || isEsp() || isAliado(resource.data.as);
+      allow write: if isJefe();
+    }
+    match /adj_ali_partes/{id} {
+      allow read: if isJefe() || isEsp() || isAliado(resource.data.as);
+      allow write: if isJefe();
     }
 
     // Marca personal: si el usuario ya cambió su contraseña

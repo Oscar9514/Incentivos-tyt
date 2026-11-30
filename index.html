@@ -89,7 +89,7 @@ const firebaseConfig={apiKey:"AIzaSyDxTovSKRV_OYWzMlMRPJCpNB61CdNhjiY",authDomai
 const fa=initializeApp(firebaseConfig),auth=getAuth(fa),fs=getFirestore(fa);
 let secA=null;const secAuth=()=>secA||(secA=getAuth(initializeApp(firebaseConfig,"crear-usuarios")));
 
-const ALIADOS=["ALTYCOM BARRANQUILLA","CONEXIONES DIGITALES","CONEXIONES DIGITALES BARRANQUILLA","CONTACTMASTER BPO MANIZALES","COS BARRANQUILLA","GNP CALI","VOICETECH MEDELLIN","BENTOINT","COS BOGOTA","ONE CONTACT BOGOTA","VECTOR BOGOTA","ASISTE ING","GNP","ARCOS BOGOTA","ATENTO BOGOTA"];
+const ALIADOS=["ALTYCOM BARRANQUILLA","CONEXIONES DIGITALES","CONEXIONES DIGITALES BARRANQUILLA","CONTACTMASTER BPO MANIZALES","COS BARRANQUILLA","GNP CALI","VOICETECH MEDELLIN","BENTOINT","COS BOGOTA","ONE CONTACT BOGOTA","VECTOR BOGOTA","ASISTE ING","GNP","ARCOS BOGOTA","ATENTO BOGOTA","FLEXIBLEOS"];
 const MARCAS=["HONOR","HUAWEI","KALLEY","MOTOROLA","OPPO","SAMSUNG","TCL","TECNO","VIVO","XIAOMI","ZTE","TECNOLOGIA"];
 const JEFES=["Gina Bermúdez","César"];
 const ESPS=["CORREA RAMIREZ OSCAR IVAN","VARGAS MARTINEZ JORGE ANDRES","VELASQUEZ MORENO JOHN FERNANDO","MARTINEZ POVEDA CARLOS ANDRES","ZAPATA GONZALEZ VLADIMIR"];
@@ -135,7 +135,7 @@ const onDay=(it,k)=>it.tipo==="dia"?it.d.fecha===k:it.tipo==="oferta"?(it.d.desd
 const sumMetas=d=>{const v=Object.values(d?.metas||{});return{u:v.reduce((s,m)=>s+mU(m),0),m:v.reduce((s,m)=>s+mM(m),0)}};
 
 const db={imgs:{},items:[],cal:{},logos:{},perfil:null};
-const S={atab:"pendiente",ab:"",user:null,tab:null,lin:"Todas",rej:null,dia:null,mes:mesInicial(),pw:false,busy:false,creados:null,fM:"",fD:"",fA:"",calDay:"",ofImg:"",ofImgId:"",edit:null};
+const S={atab:"pendiente",ab:"",user:null,tab:null,lin:"Todas",rej:null,dia:null,mes:mesInicial(),pw:false,busy:false,creados:null,fM:"",fD:"",fA:"",calDay:"",ofImg:"",ofImgId:"",pdfNew:null,pdfId:"",pdfName:"",pdfAli:true,edit:null};
 const app=document.getElementById("app");
 const toast=t=>{const e=document.getElementById("toast");e.textContent=t;e.classList.add("on");clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove("on"),3200)};
 const ERR={"permission-denied":"No tienes permiso para esta acción.","auth/invalid-credential":"Usuario o contraseña incorrecta.","auth/wrong-password":"Usuario o contraseña incorrecta.","auth/user-not-found":"Usuario o contraseña incorrecta.","auth/invalid-login-credentials":"Usuario o contraseña incorrecta.","auth/too-many-requests":"Demasiados intentos. Espera unos minutos e inténtalo de nuevo.","auth/network-request-failed":"Sin conexión con el servidor. Revisa tu internet.","unavailable":"Sin conexión con el servidor. Revisa tu internet.","auth/weak-password":"La contraseña debe tener mínimo 6 caracteres.","auth/requires-recent-login":"Por seguridad, sal y vuelve a entrar antes de cambiar la contraseña."};
@@ -162,7 +162,7 @@ async function loadMonth(){
 async function startSession(u){
   const usr=userFromEmail(u.email);
   if(!usr){await signOut(auth);toast("Este usuario no tiene un perfil en la plataforma.");return}
-  Object.assign(S,{atab:"pendiente",ab:"",user:usr,tab:null,fM:"",fD:"",fA:"",calDay:"",dia:null,lin:"Todas",pw:false,creados:null,edit:null,ofImg:"",ofImgId:""});
+  Object.assign(S,{atab:"pendiente",ab:"",user:usr,tab:null,fM:"",fD:"",fA:"",calDay:"",dia:null,lin:"Todas",pw:false,creados:null,edit:null,ofImg:"",ofImgId:"",pdfNew:null,pdfId:"",pdfName:""});
   app.innerHTML=`<div class="wrap"><div class="empty">Cargando…</div></div>`;
   try{const p=await getDoc(doc(fs,"perfil",u.uid));db.perfil=p.exists()?p.data():null;await loadCommon();await loadMonth()}
   catch(e){console.error(e);toast(errMsg(e))}
@@ -171,12 +171,15 @@ async function startSession(u){
 async function reload(){await loadCommon();await loadMonth();render()}
 
 async function aprobar(it){
+  const targets0=it.tipo==="meta"?ALIADOS.filter(a=>hasM(it.d.metas?.[a])):(it.d.aliados==="todos"?ALIADOS:it.d.aliados);
+  let res=null;
+  if(it.d.pdf&&it.d.pdfAli){try{res=await generarPdfsAliados(it,targets0)}catch(e){console.error(e);res={error:true,ok:[],faltan:[]}}}
   const b=writeBatch(fs);
-  b.update(doc(fs,"items",it.id),{estado:"aprobado",por:S.user.name,coment:"",aprobadoEn:serverTimestamp()});
+  b.update(doc(fs,"items",it.id),{estado:"aprobado",por:S.user.name,coment:"",aprobadoEn:serverTimestamp(),...(res?{pdfAliRes:res}:{})});it.pdfAliRes=res;
   const targets=it.tipo==="meta"?ALIADOS.filter(a=>hasM(it.d.metas?.[a])):(it.d.aliados==="todos"?ALIADOS:it.d.aliados);
   for(const a of targets){
     const as=slug(a),dA={...it.d},my=it.d.metas?.[a];
-    dA.metas=hasM(my)?{[a]:my}:{};delete dA.objU;delete dA.objM;if(it.tipo!=="meta")dA.aliados=[a];
+    dA.metas=hasM(my)?{[a]:my}:{};delete dA.objU;delete dA.objM;delete dA.pdf;delete dA.pdfName;delete dA.pdfAli;if(res&&res.ok.includes(a))dA.pdfMio=true;if(it.tipo!=="meta")dA.aliados=[a];
     b.set(doc(fs,"pub_ali",it.id+"_"+as),{as,ms:it.ms,marca:it.marca,tipo:it.tipo,mes:it.mes,creado:serverTimestamp(),aprobadoPor:S.user.name,d:dA});
   }
   await b.commit();
@@ -223,7 +226,7 @@ function abrirPDF(it){
   const metas=pdfMetas(d);
   pdfOpen(`${TIPOS[it.tipo]} ${nomIt(it)} ${mesLabel(it.mes)}`,`<header><div><div class="k">Plataforma de incentivos TYT</div><h1>${esc(TIPOS[it.tipo])} · ${esc(nomIt(it))}</h1><div class="k">${esc(mesLabel(it.mes))}${d.titulo?" · "+esc(d.titulo):""}</div></div><div class="ok">APROBADO<br><span style="font-weight:400">por ${esc(it.por||"")}</span>${it.aprobadoEn?`<br><span style="font-weight:400;font-size:9pt">${esc(fechaHora(it.aprobadoEn))}</span>`:""}</div></header>
   <h2>Datos generales</h2><table class="i">${fila("Marca",esc(nomIt(it)))}${fila("Línea",linea(it.marca))}${fila("Tipo de incentivo",TIPOS[it.tipo])}${fila("Nombre",esc(d.titulo||""))}${fila(it.tipo==="dia"?"Día":"Vigencia",vig)}${fila("Objetivo total",t.u||t.m?ub(t.u,t.m):"")}${it.tipo!=="meta"?fila("Aplica a",d.aliados==="todos"?"Todos los aliados":esc((d.aliados||[]).join(", "))):""}${fila("Enviado el",esc(fechaHora(it.creado)))}${fila("Aprobado por",esc(it.por||""))}${fila("Fecha de aprobación",esc(fechaHora(it.aprobadoEn)))}</table>
-  ${metas?`<h2>${it.tipo==="dia"?"Meta del día por aliado":"Meta por aliado"}</h2>${metas}`:""}<h2>Pago por referencia</h2>${pdfPagos(d.pagos)}${d.img&&db.imgs[d.img]?`<h2>Imagen</h2><img src="${db.imgs[d.img]}" alt="">`:""}<h2>Condiciones</h2><div class="cond">${esc(d.cond||"Sin condiciones registradas.")}</div><p class="k">Registro ${esc(it.id)}</p>`);
+  ${metas?`<h2>${it.tipo==="dia"?"Meta del día por aliado":"Meta por aliado"}</h2>${metas}`:""}<h2>Pago por referencia</h2>${pdfPagos(d.pagos)}${d.pdfName?`<p class="k">Soporte PDF de la marca adjunto en la plataforma: ${esc(d.pdfName)}</p>`:""}${d.img&&db.imgs[d.img]?`<h2>Imagen</h2><img src="${db.imgs[d.img]}" alt="">`:""}<h2>Condiciones</h2><div class="cond">${esc(d.cond||"Sin condiciones registradas.")}</div><p class="k">Registro ${esc(it.id)}</p>`);
 }
 function abrirPDFAliado(a){
   const ap=db.items.filter(i=>i.estado==="aprobado"&&forAli(i,a)),by=t=>ap.filter(i=>i.tipo===t);
@@ -263,6 +266,9 @@ function itemCard(it,mode,ali){
   let actions="";
   if(mode==="jefe"&&it.estado==="pendiente")actions=S.rej===it.id?`<div style="margin-top:12px"><label for="rc">Motivo del rechazo</label><textarea id="rc" placeholder="Qué debe corregir la marca"></textarea><div class="row" style="margin-top:8px"><button class="btn no" data-act="rej-ok" data-id="${it.id}">Confirmar rechazo</button><button class="btn sec" data-act="rej-x">Cancelar</button></div></div>`:`<div class="row" style="margin-top:12px"><button class="btn" data-act="ok" data-id="${it.id}">✓ Aprobar y publicar</button><button class="btn no" data-act="rej" data-id="${it.id}">Rechazar</button></div>`;
   if(mode==="brand"&&it.estado==="rechazado")actions=`<div class="row" style="margin-top:12px"><button class="btn" data-act="edit" data-id="${it.id}">Corregir y reenviar</button></div>`;
+  if(mode==="ali"&&it.d?.pdfMio)actions+=`<div class="row" style="margin-top:12px"><button class="btn sec sm" data-act="pdfmio" data-id="${it.id}">Descargar PDF de la marca (solo tu información)</button></div>`;
+  if(mode!=="ali"&&mode!=="brand"&&it.pdfAliRes){const R=it.pdfAliRes;actions+=R.error?`<p class="note" style="color:var(--pki)">No se pudo generar el PDF por aliado. Los aliados no recibieron el PDF de la marca.</p>`:`<div class="card pn" style="margin-top:12px;padding:12px"><b>PDF por aliado:</b> generado para ${R.ok.length} aliado${R.ok.length===1?"":"s"}.${R.faltan.length?` <span style="color:var(--pki)">No se encontró en el PDF: ${esc(R.faltan.join(", "))}.</span>`:""}${R.ok.length?`<div class="row" style="margin-top:8px"><select id="prev-${it.id}" style="width:auto">${R.ok.map(a=>`<option value="${esc(slug(a))}">${esc(a)}</option>`).join("")}</select><button class="btn sec sm" data-act="pdfprev" data-id="${it.id}">Revisar versión</button></div>`:""}</div>`}
+  if(mode!=="ali"&&it.d?.pdf)actions+=`<div class="row" style="margin-top:12px"><button class="btn sec sm" data-act="verpdf" data-pdf="${it.d.pdf}">Ver PDF de la marca${it.d.pdfName?" ("+esc(it.d.pdfName)+")":""}</button></div>`;
   if(mode!=="ali"&&it.estado==="aprobado")actions+=`<div class="row" style="margin-top:12px"><button class="btn sec sm" data-act="pdf" data-id="${it.id}">Descargar PDF del aprobado</button></div>`;
   const st=it.estado==="aprobado"&&it.por?` por ${esc(it.por)}`:"";
   const carg=it.cargadoPor&&mode!=="ali"?`<p class="note">Cargado por ${esc(it.cargadoPor)} a nombre de ${esc(nom(it.marca))}.</p>`:"";
@@ -330,19 +336,112 @@ const aliPick=(sel)=>{const todos=!sel||sel==="todos";return`<label class="chk" 
 const metaFields=(opt,metas)=>{const t=sumMetas({metas});return`<div class="grid"><div><label for="obju">Objetivo total en unidades</label><input id="obju" readonly tabindex="-1" value="${t.u?num(t.u):"0"}"></div><div><label for="objm">Objetivo total en millones</label><input id="objm" readonly tabindex="-1" value="${t.m?num(t.m):"0"}"></div></div><p class="note" style="margin:4px 0 0">El objetivo total se calcula solo con la suma de las metas por aliado.</p><h3 style="margin:18px 0 8px">Meta por aliado${opt?" (opcional)":""}</h3><table class="stack"><thead><tr><th>Aliado</th><th>Unidades</th><th>Millones</th><th>Categoría</th><th>Premio</th></tr></thead><tbody>${ALIADOS.map((a,i)=>{const m=metas?.[a]||{};return`<tr><td>${esc(a)}</td><td><input type="number" inputmode="numeric" min="0" data-u="${i}" placeholder="0"${val(m.und)}></td><td><input type="number" inputmode="decimal" step="any" min="0" data-m="${i}" placeholder="0"${val(m.mill)}></td><td><select data-cat="${i}">${["A","B","C"].map(c=>`<option${m.cat===c?" selected":""}>${c}</option>`).join("")}</select></td><td><input data-p="${i}" maxlength="80" placeholder="Dinero o elemento"${val(m.premio)}></td></tr>`}).join("")}</tbody></table><p class="note">Llena unidades, millones o las dos. Millones en millones de pesos (ej.: 85,5 = $85.500.000). En Premio puedes escribir dinero o elementos.${opt?" Si dejas la tabla vacía, el concurso no tiene meta.":" Un aliado sin unidades ni millones no verá esta meta volante."}</p>`};
 const readMetas=()=>{const metas={};ALIADOS.forEach((a,i)=>{const m={und:parseFloat(document.querySelector(`[data-u="${i}"]`).value)||0,mill:parseFloat(document.querySelector(`[data-m="${i}"]`).value)||0,cat:document.querySelector(`[data-cat="${i}"]`).value,premio:document.querySelector(`[data-p="${i}"]`).value.trim()};if(hasM(m))metas[a]=m});return metas};
 const imgBox=()=>`<h3 style="margin:18px 0 4px">Imagen (opcional)</h3><p class="note" style="margin:0 0 8px">Pieza publicitaria o foto del equipo. JPG o PNG.</p><div id="ofprev">${S.ofImg?`<img class="ofimg" src="${S.ofImg}" alt="Vista previa"><button type="button" class="btn sec sm" data-act="ofimgx">Quitar imagen</button>`:""}</div><label class="btn sec sm" style="margin:6px 0 0;color:var(--ink);display:inline-flex;align-items:center">${S.ofImg?"Cambiar imagen":"Subir imagen"}<input type="file" id="ofimgin" accept="image/*" hidden></label>`;
+const fsize=b=>b>1048576?(b/1048576).toFixed(1).replace(".",",")+" MB":Math.max(1,Math.round(b/1024))+" KB";
+const pdfLbl=()=>S.pdfNew?`${esc(S.pdfNew.name)} · ${fsize(S.pdfNew.size)}`:S.pdfId?esc(S.pdfName||"Soporte.pdf"):"";
+const pdfBox=()=>`<h3 style="margin:18px 0 4px">Soporte en PDF (opcional)</h3><p class="note" style="margin:0 0 8px">Adjunta el PDF que envió la marca, tal cual, hasta 5 MB. Lo ven los jefes, el administrador y los especialistas. Si marcas la casilla de abajo, cada aliado recibe su propia versión, con solo su fila.</p><div id="pdfprev">${pdfLbl()?`<div class="row"><span class="tag">PDF</span><span>${pdfLbl()}</span><button type="button" class="btn sec sm" data-act="pdfx">Quitar PDF</button></div>`:""}</div><label class="btn sec sm" style="margin:6px 0 0;color:var(--ink);display:inline-flex;align-items:center">${pdfLbl()?"Cambiar PDF":"Adjuntar PDF"}<input type="file" id="pdfin" accept="application/pdf,.pdf" hidden></label><label class="chk" style="margin-top:10px;align-items:flex-start"><input type="checkbox" id="pdfali"${S.pdfAli!==false?" checked":""}> Al aprobar, entregar a cada aliado este PDF solo con su información (se tapan las filas de los demás aliados)</label>`;
+const PART=700000;
+async function subirPdf(ms){const p=S.pdfNew,ref=doc(collection(fs,"adjuntos")),n=Math.ceil(p.data.length/PART);for(let i=0;i<n;i++)await setDoc(doc(fs,"adjuntos_partes",ref.id+"_"+i),{ms,i,data:p.data.slice(i*PART,(i+1)*PART)});await setDoc(ref,{ms,nombre:p.name,tam:p.size,partes:n,creado:serverTimestamp()});return ref.id}
+async function leerPartes(col,id){const m=await getDoc(doc(fs,col,id));if(!m.exists())throw new Error("noexiste");const x=m.data();let b64="";for(let i=0;i<x.partes;i++){const g=await getDoc(doc(fs,col+"_partes",id+"_"+i));b64+=g.data().data}return{b64,x}}
+async function abrirPartes(col,id){
+  const w=window.open("","_blank");if(!w){toast("Tu navegador bloqueó la ventana. Permite las ventanas emergentes para esta página.");return}
+  w.document.write("<p style='font-family:Arial;padding:20px'>Cargando PDF…</p>");
+  try{const{b64}=await leerPartes(col,id);w.location.href=URL.createObjectURL(new Blob([b64Bytes(b64)],{type:"application/pdf"}))}
+  catch(e){console.error(e);w.close();toast(e.code==="permission-denied"?"No tienes permiso para ver este PDF.":"No se pudo abrir el PDF.")}
+}
+async function generarPdfsAliados(it,targets){
+  const{b64}=await leerPartes("adjuntos",it.d.pdf);
+  toast("Leyendo el PDF de la marca…");
+  const an=await analizarPdf(b64Bytes(b64),ALIADOS),ok=[],faltan=[];
+  for(const a of targets){
+    if(!an.encontrados.includes(a)){faltan.push(a);continue}
+    toast(`Generando PDF por aliado ${ok.length+1} de ${targets.length}…`);
+    const data=await blobB64(await pdfParaAliado(an,a)),id=it.id+"_"+slug(a),n=Math.ceil(data.length/PART);
+    for(let i=0;i<n;i++)await setDoc(doc(fs,"adj_ali_partes",id+"_"+i),{as:slug(a),i,data:data.slice(i*PART,(i+1)*PART)});
+    await setDoc(doc(fs,"adj_ali",id),{as:slug(a),partes:n,nombre:it.d.pdfName||"incentivo.pdf"});ok.push(a);
+  }
+  return{ok,faltan,detectados:an.encontrados.length};
+}
+async function abrirAdjunto(id){
+  const w=window.open("","_blank");if(!w){toast("Tu navegador bloqueó la ventana. Permite las ventanas emergentes para esta página.");return}
+  w.document.write("<p style='font-family:Arial;padding:20px'>Cargando PDF…</p>");
+  try{const m=await getDoc(doc(fs,"adjuntos",id));if(!m.exists())throw new Error("noexiste");const x=m.data();let b64="";for(let i=0;i<x.partes;i++){const g=await getDoc(doc(fs,"adjuntos_partes",id+"_"+i));b64+=g.data().data}
+    const bin=atob(b64),u8=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);
+    w.location.href=URL.createObjectURL(new Blob([u8],{type:"application/pdf"}))}
+  catch(e){console.error(e);w.close();toast(e.code==="permission-denied"?"No tienes permiso para ver este PDF.":"No se pudo abrir el PDF.")}
+}
+/* ---------- PDF por aliado (tapa las filas de los demás) ---------- */
+const PDFJS="https://cdn.jsdelivr.net/npm/pdfjs-dist@6.2.108/build/";
+let pdfjsP=null;
+const cargarPdfjs=()=>pdfjsP||(pdfjsP=import(PDFJS+"pdf.min.mjs").then(m=>{m.GlobalWorkerOptions.workerSrc=PDFJS+"pdf.worker.min.mjs";return m}).catch(e=>{pdfjsP=null;throw e}));
+const slugA=s=>String(s||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
+async function analizarPdf(bytes,aliados){
+  const pdfjs=await cargarPdfjs(),pdf=await pdfjs.getDocument({data:bytes}).promise,SC=1.6;
+  const lista=aliados.map(a=>({a,s:slugA(a)})).sort((x,y)=>y.s.length-x.s.length),paginas=[],encontrados=new Set();
+  for(let p=1;p<=pdf.numPages;p++){
+    const page=await pdf.getPage(p),vp1=page.getViewport({scale:1}),vp=page.getViewport({scale:SC});
+    const cv=document.createElement("canvas");cv.width=Math.ceil(vp.width);cv.height=Math.ceil(vp.height);
+    const ctx=cv.getContext("2d");ctx.fillStyle="#fff";ctx.fillRect(0,0,cv.width,cv.height);
+    await page.render({canvasContext:ctx,canvas:cv,viewport:vp}).promise;
+    const tc=await page.getTextContent();
+    const items=tc.items.filter(i=>i.str&&i.str.trim()).map(i=>{const[x,y]=vp.convertToViewportPoint(i.transform[4],i.transform[5]);const h=(Math.hypot(i.transform[2],i.transform[3])||i.height||8)*SC;return{s:i.str,x,y,h,w:Math.abs(i.width||0)*SC}}).sort((a,b)=>a.y-b.y||a.x-b.x);
+    const lines=[];
+    for(const it of items){const L=lines.find(l=>Math.abs(l.y-it.y)<=Math.max(2,Math.min(l.h,it.h)*0.35));if(L){L.items.push(it);L.h=Math.max(L.h,it.h)}else lines.push({y:it.y,h:it.h,items:[it]})}
+    const rows=[];
+    for(const l of lines){l.items.sort((a,b)=>a.x-b.x);
+      for(let k=0;k<l.items.length;k++){const t=slugA(l.items.slice(k,k+6).map(i=>i.s).join(" "));const m=lista.find(o=>t===o.s||t.startsWith(o.s+"-"));if(m){rows.push({a:m.a,y:l.y,h:l.h,x:l.items[k].x});break}}}
+    rows.sort((a,b)=>a.y-b.y);
+    const bands=rows.map((r,i)=>{const prev=i>0?r.y-rows[i-1].y:Infinity,next=i<rows.length-1?rows[i+1].y-r.y:Infinity;let s=Math.min(prev,next);if(!isFinite(s))s=r.h*2.2;s=Math.min(s,r.h*3.2);const c=r.y-r.h*0.35;
+      const up=i>0&&prev<=r.h*3.2?prev/2:s/2,dn=i<rows.length-1&&next<=r.h*3.2?next/2:s/2;return{a:r.a,t:c-up,b:c+dn}});
+    let xL=0,xR=0;
+    if(rows.length){xL=Math.max(0,Math.min(...rows.map(r=>r.x))-6*SC/1.6);
+      const cnt={},ends={};
+      bands.forEach(bd=>{const seen=new Set();items.forEach(it=>{const cy=it.y-it.h*0.35;if(cy>=bd.t&&cy<=bd.b&&it.x>=xL-2){const k=Math.round(it.x/(10*SC));if(!seen.has(k)){seen.add(k);cnt[k]=(cnt[k]||0)+1}ends[k]=Math.max(ends[k]||0,it.x+it.w)}})});
+      const keys=Object.keys(cnt).filter(k=>cnt[k]>=Math.max(1,bands.length*0.5));
+      xR=Math.min(cv.width,Math.max(xL+40,...keys.map(k=>ends[k]))+8*SC/1.6);
+      rows.forEach(r=>encontrados.add(r.a));}
+    paginas.push({cv,pw:vp1.width,ph:vp1.height,bands,xL,xR});
+  }
+  return{paginas,encontrados:[...encontrados]};
+}
+function jpgsToPdf(pgs){
+  const enc=new TextEncoder(),chunks=[],offs=[];let len=0;
+  const w=x=>{const b=typeof x==="string"?enc.encode(x):x;chunks.push(b);len+=b.length};
+  const obj=(id,body)=>{offs[id]=len;w(`${id} 0 obj\n`);body();w("\nendobj\n")};
+  const n=pgs.length,f=v=>Number(v).toFixed(2);w("%PDF-1.4\n");
+  obj(1,()=>w("<< /Type /Catalog /Pages 2 0 R >>"));
+  obj(2,()=>w(`<< /Type /Pages /Count ${n} /Kids [${pgs.map((_,k)=>`${3+3*k} 0 R`).join(" ")}] >>`));
+  pgs.forEach((p,k)=>{const P=3+3*k,I=P+1,C=P+2,cs=`q ${f(p.pw)} 0 0 ${f(p.ph)} 0 0 cm /Im0 Do Q`;
+    obj(P,()=>w(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${f(p.pw)} ${f(p.ph)}] /Resources << /XObject << /Im0 ${I} 0 R >> >> /Contents ${C} 0 R >>`));
+    obj(I,()=>{w(`<< /Type /XObject /Subtype /Image /Width ${p.w} /Height ${p.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${p.jpg.length} >>\nstream\n`);w(p.jpg);w("\nendstream")});
+    obj(C,()=>w(`<< /Length ${cs.length} >>\nstream\n${cs}\nendstream`))});
+  const total=3+3*n,xo=len;w(`xref\n0 ${total}\n0000000000 65535 f \n`);for(let i=1;i<total;i++)w(String(offs[i]).padStart(10,"0")+" 00000 n \n");
+  w(`trailer\n<< /Size ${total} /Root 1 0 R >>\nstartxref\n${xo}\n%%EOF`);
+  return new Blob(chunks,{type:"application/pdf"});
+}
+const toJpg=cv=>new Promise((ok,ko)=>cv.toBlob(b=>b?b.arrayBuffer().then(x=>ok(new Uint8Array(x))):ko(new Error("jpg")),"image/jpeg",0.8));
+async function pdfParaAliado(an,aliado){
+  const pgs=[];
+  for(const pg of an.paginas){const c=document.createElement("canvas");c.width=pg.cv.width;c.height=pg.cv.height;const x=c.getContext("2d");x.drawImage(pg.cv,0,0);
+    pg.bands.forEach(bd=>{if(bd.a!==aliado){x.fillStyle="#d9d9d9";x.fillRect(pg.xL,bd.t,pg.xR-pg.xL,bd.b-bd.t)}});
+    pgs.push({jpg:await toJpg(c),w:c.width,h:c.height,pw:pg.pw,ph:pg.ph})}
+  return jpgsToPdf(pgs);
+}
+const blobB64=b=>new Promise((ok,ko)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(",")[1]);r.onerror=ko;r.readAsDataURL(b)});
+const b64Bytes=b64=>{const bin=atob(b64),u8=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);return u8};
+
 const editHead=E=>E?`<div class="card" style="background:var(--am);border-color:transparent"><b style="color:var(--ami)">Estás corrigiendo un incentivo rechazado.</b>${E.coment?`<p class="note" style="color:var(--ami)">Motivo del rechazo: ${esc(E.coment)}</p>`:""}<button type="button" class="btn sec sm" data-act="editx" style="margin-top:8px">Cancelar corrección</button></div>`:"";
 const sendBtn=(E,txt)=>`<button class="btn" style="margin-top:14px;width:100%">${E?"Reenviar a aprobación":txt}</button>`;
 function brandForm(E){
   const m=curBrand(),d=E?.d||{};
-  if(S.tab==="meta")return`${editHead(E)}<form class="card pn" id="f"><h2>${E?"Corregir meta volante":"Nueva meta volante de "+mesCorto(S.mes)}</h2><p class="mut">Formato único: meta, categoría y premio por aliado, pagos y condiciones.</p>${xlsBox("meta")}<div class="grid"><div><label for="d1">Desde</label><input id="d1" type="date" value="${d.desde||S.mes+"-01"}" required></div><div><label for="d2">Hasta</label><input id="d2" type="date" value="${d.hasta||S.mes+"-"+lastDay(S.mes)}" required></div></div>${metaFields(false,d.metas)}${payEditor(d.pagos,false)}<label for="cond" style="margin-top:16px">Condiciones (corte, fecha de pago, con o sin IVA)</label><textarea id="cond">${esc(d.cond||"")}</textarea>${sendBtn(E,"Enviar a aprobación")}</form>`;
+  if(S.tab==="meta")return`${editHead(E)}<form class="card pn" id="f"><h2>${E?"Corregir meta volante":"Nueva meta volante de "+mesCorto(S.mes)}</h2><p class="mut">Formato único: meta, categoría y premio por aliado, pagos y condiciones.</p>${xlsBox("meta")}<div class="grid"><div><label for="d1">Desde</label><input id="d1" type="date" value="${d.desde||S.mes+"-01"}" required></div><div><label for="d2">Hasta</label><input id="d2" type="date" value="${d.hasta||S.mes+"-"+lastDay(S.mes)}" required></div></div>${metaFields(false,d.metas)}${imgBox()}${pdfBox()}${payEditor(d.pagos,false)}<label for="cond" style="margin-top:16px">Condiciones (corte, fecha de pago, con o sin IVA)</label><textarea id="cond">${esc(d.cond||"")}</textarea>${sendBtn(E,"Enviar a aprobación")}</form>`;
   if(S.tab==="dia"){const days=myDays();
     if(E&&!days.includes(d.fecha))days.push(d.fecha);
     if(!days.length)return`<div class="empty">TYT todavía no te ha asignado días de marca en ${mesCorto(S.mes)}. Cuando el jefe de canal te asigne días, aparecerán aquí.</div>`;
     if(E)S.dia=d.fecha;if(!days.includes(S.dia))S.dia=days[0];
     const st=k=>{const l=db.items.filter(i=>i.marca===m&&i.tipo==="dia"&&i.d.fecha===k);if(!l.length)return"Sin concurso";const c=e=>l.filter(i=>i.estado===e).length;return[c("aprobado")&&c("aprobado")+" aprobado",c("pendiente")&&c("pendiente")+" pendiente",c("rechazado")&&c("rechazado")+" rechazado"].filter(Boolean).join(" · ")};
     const tec=myEntry(S.dia)?.tec||d.tec||"";
-    return`${E?"":`<div class="card"><h2>Tus días de marca</h2><p class="mut">Elige el día y monta un concurso distinto para cada uno.</p><div class="days">${days.sort().map(k=>`<button type="button" class="day${S.dia===k?" on":""}" data-day="${k}"><b>${fdate(k)}</b>${myEntry(k)?.tec?`<span>${esc(myEntry(k).tec)}</span><br>`:""}<span>${st(k)}</span></button>`).join("")}</div></div>`}${editHead(E)}<form class="card pn" id="f"><h2>${E?"Corregir concurso":"Concurso"} del ${fdate(S.dia)}${tec?" · "+esc(tec):""}</h2><p class="mut">Este concurso aplica solo para ese día.</p>${xlsBox("dia")}<input type="hidden" id="fecha" value="${S.dia}"><label for="tit">Nombre del concurso</label><input id="tit" required placeholder="Ej.: ${nom(m)} Day"${val(d.titulo)}>${aliPick(d.aliados)}<h3 style="margin:18px 0 4px">Meta del día</h3><p class="note" style="margin:0 0 8px">Si el concurso exige una meta, escríbela por aliado igual que en la meta volante.</p>${metaFields(true,d.metas)}${imgBox()}${payEditor(d.pagos,false)}<label for="cond" style="margin-top:16px">Condiciones</label><textarea id="cond">${esc(d.cond||"")}</textarea>${sendBtn(E,"Enviar concurso del "+fdate(S.dia)+" a aprobación")}</form>`}
-  return`${editHead(E)}<form class="card pn" id="f"><h2>${E?"Corregir oferta":"Nueva oferta específica"}</h2><p class="mut">Incentivos puntuales, como “hoy pagamos $25.000 por esta referencia”.</p><div class="grid"><div style="grid-column:1/-1"><label for="tit">Título de la oferta</label><input id="tit" required${val(d.titulo)}></div><div><label for="d1">Desde</label><input id="d1" type="date" min="${S.mes}-01" max="${S.mes}-${lastDay(S.mes)}" required${val(d.desde)}></div><div><label for="d2">Hasta</label><input id="d2" type="date" required${val(d.hasta)}></div></div>${imgBox()}${aliPick(d.aliados)}${payEditor(d.pagos,true)}<label for="cond" style="margin-top:16px">Condiciones</label><textarea id="cond">${esc(d.cond||"")}</textarea>${sendBtn(E,"Enviar a aprobación")}</form>`;
+    return`${E?"":`<div class="card"><h2>Tus días de marca</h2><p class="mut">Elige el día y monta un concurso distinto para cada uno.</p><div class="days">${days.sort().map(k=>`<button type="button" class="day${S.dia===k?" on":""}" data-day="${k}"><b>${fdate(k)}</b>${myEntry(k)?.tec?`<span>${esc(myEntry(k).tec)}</span><br>`:""}<span>${st(k)}</span></button>`).join("")}</div></div>`}${editHead(E)}<form class="card pn" id="f"><h2>${E?"Corregir concurso":"Concurso"} del ${fdate(S.dia)}${tec?" · "+esc(tec):""}</h2><p class="mut">Este concurso aplica solo para ese día.</p>${xlsBox("dia")}<input type="hidden" id="fecha" value="${S.dia}"><label for="tit">Nombre del concurso</label><input id="tit" required placeholder="Ej.: ${nom(m)} Day"${val(d.titulo)}>${aliPick(d.aliados)}<h3 style="margin:18px 0 4px">Meta del día</h3><p class="note" style="margin:0 0 8px">Si el concurso exige una meta, escríbela por aliado igual que en la meta volante.</p>${metaFields(true,d.metas)}${imgBox()}${pdfBox()}${payEditor(d.pagos,false)}<label for="cond" style="margin-top:16px">Condiciones</label><textarea id="cond">${esc(d.cond||"")}</textarea>${sendBtn(E,"Enviar concurso del "+fdate(S.dia)+" a aprobación")}</form>`}
+  return`${editHead(E)}<form class="card pn" id="f"><h2>${E?"Corregir oferta":"Nueva oferta específica"}</h2><p class="mut">Incentivos puntuales, como “hoy pagamos $25.000 por esta referencia”.</p><div class="grid"><div style="grid-column:1/-1"><label for="tit">Título de la oferta</label><input id="tit" required${val(d.titulo)}></div><div><label for="d1">Desde</label><input id="d1" type="date" min="${S.mes}-01" max="${S.mes}-${lastDay(S.mes)}" required${val(d.desde)}></div><div><label for="d2">Hasta</label><input id="d2" type="date" required${val(d.hasta)}></div></div>${imgBox()}${pdfBox()}${aliPick(d.aliados)}${payEditor(d.pagos,true)}<label for="cond" style="margin-top:16px">Condiciones</label><textarea id="cond">${esc(d.cond||"")}</textarea>${sendBtn(E,"Enviar a aprobación")}</form>`;
 }
 function viewBrand(){
   if(!["meta","dia","oferta"].includes(S.tab))S.tab="meta";
@@ -357,7 +456,7 @@ function viewBrand(){
 function viewUsuarios(){
   const c=S.creados;
   const tabla=c?`<div style="margin-top:14px">${c.done?"":`<p class="mut">Creando usuarios… ${c.prog} de ${c.total}</p>`}${c.rows.length?`<table class="stack"><thead><tr><th>Usuario</th><th>Contraseña</th></tr></thead><tbody>${c.rows.map(r=>`<tr><td>${esc(r.label)}</td><td>${r.pw?`<b style="font-family:monospace;font-size:16px">${r.pw}</b>`:`<span class="mut">${esc(r.err)}</span>`}</td></tr>`).join("")}</tbody></table>`:""}${c.done&&c.rows.some(r=>r.pw)?`<p class="note" style="color:var(--pki)"><b>Copia esta lista ahora:</b> las contraseñas no se vuelven a mostrar. Envía a cada usuario la suya por un canal privado.</p><button class="btn sec sm" data-act="copiar">Copiar lista</button>`:""}</div>`:"";
-  return`<div class="card pn"><h2>Crear usuarios</h2><p class="mut">Crea las cuentas del administrador, las 12 marcas, los 15 aliados, los 5 especialistas y el otro jefe, cada una con una contraseña aleatoria. Las cuentas que ya existen no se tocan.</p><button class="btn" data-act="crear"${c&&!c.done?" disabled":""}>Crear usuarios que falten</button>${tabla}</div>
+  return`<div class="card pn"><h2>Crear usuarios</h2><p class="mut">Crea las cuentas del administrador, las 12 marcas, los 16 aliados, los 5 especialistas y el otro jefe, cada una con una contraseña aleatoria. Las cuentas que ya existen no se tocan.</p><button class="btn" data-act="crear"${c&&!c.done?" disabled":""}>Crear usuarios que falten</button>${tabla}</div>
   <div class="card"><h2>Si alguien olvida su contraseña</h2><ol style="margin:8px 0 0;padding-left:20px;line-height:1.7"><li>Entra a <b>console.firebase.google.com</b>, proyecto incentivos-tyt, <b>Authentication &gt; Usuarios</b>.</li><li>Busca su usuario y elimínalo. Marcas: <code>m.oppo@${DOM}</code> · Aliados: <code>a.cos-bogota@${DOM}</code> · Especialistas: <code>e.zapata-gonzalez-vladimir@${DOM}</code>.</li><li>Vuelve aquí y pulsa <b>Crear usuarios que falten</b> para darle una contraseña nueva.</li></ol></div>`;
 }
 function viewJefe(){
@@ -430,7 +529,7 @@ function render(){
 const readPays=()=>[...document.querySelectorAll("#pays tbody tr")].map(tr=>{const r={ref:tr.querySelector("[name=ref]").value.trim(),ali:+tr.querySelector("[name=ali]").value||0,staff:+tr.querySelector("[name=staff]").value||0,ase:+tr.querySelector("[name=ase]").value||0};const p=tr.querySelector("[name=premio]");if(p&&p.value.trim())r.premio=p.value.trim();return r}).filter(r=>r.ref);
 const readAlis=()=>document.getElementById("todos").checked?"todos":[...document.querySelectorAll("#alis input:checked")].map(i=>i.value);
 const v=id=>document.getElementById(id).value;
-const resetEdit=()=>{S.edit=null;S.ofImg="";S.ofImgId=""};
+const resetEdit=()=>{S.edit=null;S.ofImg="";S.ofImgId="";S.pdfNew=null;S.pdfId="";S.pdfName="";S.pdfAli=true};
 
 app.addEventListener("submit",async e=>{
   e.preventDefault();const f=e.target;
@@ -457,7 +556,9 @@ app.addEventListener("submit",async e=>{
     if(mes<MES0){toast("La plataforma arranca en diciembre de 2026. Revisa las fechas.");return}
     const editId=S.edit,E=editId?db.items.find(i=>i.id===editId):null;
     await act(async()=>{
-      if(S.tab!=="meta"&&S.ofImg){if(S.ofImgId&&db.imgs[S.ofImgId]===S.ofImg)d.img=S.ofImgId;else{const ref=doc(collection(fs,"imgs"));await setDoc(ref,{ms:slug(curBrand()),data:S.ofImg});d.img=ref.id;db.imgs[ref.id]=S.ofImg}}
+      if(S.ofImg){if(S.ofImgId&&db.imgs[S.ofImgId]===S.ofImg)d.img=S.ofImgId;else{const ref=doc(collection(fs,"imgs"));await setDoc(ref,{ms:slug(curBrand()),data:S.ofImg});d.img=ref.id;db.imgs[ref.id]=S.ofImg}}
+      if(S.pdfNew){d.pdf=await subirPdf(slug(curBrand()));d.pdfName=S.pdfNew.name}else if(S.pdfId){d.pdf=S.pdfId;d.pdfName=S.pdfName}
+      if(d.pdf)d.pdfAli=!!document.getElementById("pdfali")?.checked;
       if(E)await updateDoc(doc(fs,"items",editId),{estado:"pendiente",d,mes,coment:"",por:"",ultimoRechazo:E.coment||"",reenviado:serverTimestamp()});
       else await addDoc(collection(fs,"items"),{ms:slug(curBrand()),marca:curBrand(),tipo:S.tab,estado:"pendiente",d,mes,creado:serverTimestamp(),...(S.user.role==="adm"?{cargadoPor:ADMIN}:{})});
       resetEdit();await loadMonth();render();window.scrollTo(0,0);
@@ -482,10 +583,14 @@ app.addEventListener("click",async e=>{
   else if(a==="rej"){S.rej=id;render();document.getElementById("rc")?.focus()}
   else if(a==="rej-x"){S.rej=null;render()}
   else if(a==="rej-ok"&&it){const c=v("rc").trim()||"Sin comentario";await act(async()=>{await updateDoc(doc(fs,"items",id),{estado:"rechazado",por:S.user.name,coment:c});it.estado="rechazado";it.por=S.user.name;it.coment=c;S.rej=null;render()},"Rechazado. La marca verá el comentario y podrá corregirlo.")}
-  else if(a==="edit"&&it){S.edit=it.id;S.tab=it.tipo;if(it.tipo==="dia")S.dia=it.d.fecha;S.ofImgId=it.d.img||"";S.ofImg=it.d.img?db.imgs[it.d.img]||"":"";render();document.getElementById("f")?.scrollIntoView({behavior:"smooth",block:"start"})}
+  else if(a==="edit"&&it){S.edit=it.id;S.tab=it.tipo;if(it.tipo==="dia")S.dia=it.d.fecha;S.ofImgId=it.d.img||"";S.ofImg=it.d.img?db.imgs[it.d.img]||"":"";S.pdfNew=null;S.pdfId=it.d.pdf||"";S.pdfName=it.d.pdfName||"";S.pdfAli=it.d.pdfAli!==false;render();document.getElementById("f")?.scrollIntoView({behavior:"smooth",block:"start"})}
   else if(a==="editx"){resetEdit();render()}
   else if(a==="pdf"&&it)abrirPDF(it);
   else if(a==="pdfali"&&S.fA)abrirPDFAliado(S.fA);
+  else if(a==="verpdf")abrirAdjunto(t.dataset.pdf);
+  else if(a==="pdfmio"&&it)abrirPartes("adj_ali",it.id);
+  else if(a==="pdfprev"&&it){const sel=document.getElementById("prev-"+it.id);if(sel)abrirPartes("adj_ali",it.id+"_"+sel.value)}
+  else if(a==="pdfx"){S.pdfNew=null;S.pdfId="";S.pdfName="";document.getElementById("pdfprev").innerHTML="";const l=document.getElementById("pdfin")?.closest("label");if(l)l.firstChild.textContent="Adjuntar PDF"}
   else if(a==="ofimgx"){S.ofImg="";document.getElementById("ofprev").innerHTML="";const l=document.getElementById("ofimgin")?.closest("label");if(l)l.firstChild.textContent="Subir imagen"}
   else if(a==="calclear"){S.calDay="";render()}
   else if(a==="filclear"){S.fM="";S.fD="";render()}
@@ -510,6 +615,10 @@ app.addEventListener("change",async e=>{
       if(r.sinPart)msg+=" Marca SI en Participa o elige los aliados aquí.";toast(msg)}
     catch(err){console.error(err);toast(err.message==="plantilla"?"El archivo no tiene las hojas Datos, Metas y Pagos. Usa la plantilla de la plataforma.":"No se pudo leer el archivo. Guárdalo como Excel (.xlsx) e inténtalo de nuevo.")}
     return}
+  if(x.id==="pdfin"){const file=x.files[0];if(!file)return;x.value="";
+    if(!/\.pdf$/i.test(file.name)&&file.type!=="application/pdf"){toast("El soporte debe ser un archivo PDF.");return}
+    if(file.size>5*1048576){toast("El PDF pesa "+fsize(file.size)+". El máximo es 5 MB; comprímelo e inténtalo de nuevo.");return}
+    const rd=new FileReader();rd.onload=()=>{S.pdfNew={name:file.name,size:file.size,data:String(rd.result).split(",")[1]};S.pdfId="";S.pdfName="";document.getElementById("pdfprev").innerHTML=`<div class="row"><span class="tag">PDF</span><span>${pdfLbl()}</span><button type="button" class="btn sec sm" data-act="pdfx">Quitar PDF</button></div>`;x.closest("label").firstChild.textContent="Cambiar PDF"};rd.onerror=()=>toast("No se pudo leer el PDF.");rd.readAsDataURL(file);return}
   if(x.id==="ofimgin"){const file=x.files[0];if(!file)return;x.value="";achicar(file,1200,900000).then(data=>{S.ofImg=data;document.getElementById("ofprev").innerHTML=`<img class="ofimg" src="${data}" alt="Vista previa"><button type="button" class="btn sec sm" data-act="ofimgx">Quitar imagen</button>`;x.closest("label").firstChild.textContent="Cambiar imagen"}).catch(()=>toast("No se pudo leer la imagen. Prueba con otro archivo JPG o PNG."));return}
   if(x.id==="logoin"){const file=x.files[0];if(!file)return;x.value="";achicar(file,160,300000).then(data=>act(async()=>{await setDoc(doc(fs,"logos",slug(curBrand())),{data});db.logos[curBrand()]=data;render()},"Logo actualizado")).catch(()=>toast("No se pudo leer la imagen"))}
 });
