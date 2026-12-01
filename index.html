@@ -89,7 +89,10 @@ const firebaseConfig={apiKey:"AIzaSyDxTovSKRV_OYWzMlMRPJCpNB61CdNhjiY",authDomai
 const fa=initializeApp(firebaseConfig),auth=getAuth(fa),fs=getFirestore(fa);
 let secA=null;const secAuth=()=>secA||(secA=getAuth(initializeApp(firebaseConfig,"crear-usuarios")));
 
-const ALIADOS=["ALTYCOM BARRANQUILLA","CONEXIONES DIGITALES","CONEXIONES DIGITALES BARRANQUILLA","CONTACTMASTER BPO MANIZALES","COS BARRANQUILLA","GNP CALI","VOICETECH MEDELLIN","BENTOINT","COS BOGOTA","ONE CONTACT BOGOTA","VECTOR BOGOTA","ASISTE ING","GNP","ARCOS BOGOTA","ATENTO BOGOTA","FLEXIBLEOS"];
+const ALIADOS=["ALTYCOM BARRANQUILLA","CONEXIONES DIGITALES","CONEXIONES DIGITALES BARRANQUILLA","CONTACTMASTER BPO MANIZALES","COS BARRANQUILLA","GNP CALI","VOICETECH MEDELLIN","BENTOINT","COS BOGOTA","ONE CONTACT BOGOTA","VECTOR BOGOTA","ASISTE ING","ASISTE ECOMMERCE","ASISTE INBOUND","ASISTE OUTBOUND","GNP","GNP ECOMMERCE","GNP INBOUND","GNP OUTBOUND","ARCOS BOGOTA","ATENTO BOGOTA","FLEXIBLEOS","INTERACTIVO","BRM"];
+const SUBS={"GNP":["GNP ECOMMERCE","GNP INBOUND","GNP OUTBOUND"],"ASISTE ING":["ASISTE ECOMMERCE","ASISTE INBOUND","ASISTE OUTBOUND"]};
+const PADRE=Object.fromEntries(Object.entries(SUBS).flatMap(([p,l])=>l.map(x=>[x,p])));
+const LOGINS=ALIADOS.filter(a=>!PADRE[a]),grp=a=>[a,...(SUBS[a]||[])],duenos=l=>[...new Set(l.map(a=>PADRE[a]||a))];
 const MARCAS=["HONOR","HUAWEI","KALLEY","MOTOROLA","OPPO","SAMSUNG","TCL","TECNO","VIVO","XIAOMI","ZTE","TECNOLOGIA"];
 const JEFES=["Gina Bermúdez","César"];
 const ESPS=["CORREA RAMIREZ OSCAR IVAN","VARGAS MARTINEZ JORGE ANDRES","VELASQUEZ MORENO JOHN FERNANDO","MARTINEZ POVEDA CARLOS ANDRES","ZAPATA GONZALEZ VLADIMIR"];
@@ -154,7 +157,7 @@ async function loadMonth(){
   else if(r==="brand")q=query(collection(fs,"items"),where("ms","==",slug(S.user.name)),where("mes","==",S.mes));
   else q=query(collection(fs,"pub_ali"),where("as","==",slug(S.user.name)),where("mes","==",S.mes));
   const s=await getDocs(q);db.items=s.docs.map(d=>({id:d.id,...d.data()}));
-  if(r==="ali")db.items.forEach(i=>i.estado="aprobado");
+  if(r==="ali")db.items.forEach(i=>{i.estado="aprobado";i.por=i.por||i.aprobadoPor||""});
   if(r==="esp")db.items=db.items.filter(i=>i.estado==="aprobado");
   const faltan=[...new Set(db.items.map(i=>i.d?.img).filter(x=>x&&!db.imgs[x]))];
   await Promise.all(faltan.map(async id=>{try{const g=await getDoc(doc(fs,"imgs",id));if(g.exists())db.imgs[id]=g.data().data}catch(e){console.warn(e)}}));
@@ -177,16 +180,16 @@ async function aprobar(it){
   const b=writeBatch(fs);
   b.update(doc(fs,"items",it.id),{estado:"aprobado",por:S.user.name,coment:"",aprobadoEn:serverTimestamp(),...(res?{pdfAliRes:res}:{})});it.pdfAliRes=res;
   const targets=it.tipo==="meta"?ALIADOS.filter(a=>hasM(it.d.metas?.[a])):(it.d.aliados==="todos"?ALIADOS:it.d.aliados);
-  for(const a of targets){
-    const as=slug(a),dA={...it.d},my=it.d.metas?.[a];
-    dA.metas=hasM(my)?{[a]:my}:{};delete dA.objU;delete dA.objM;delete dA.pdf;delete dA.pdfName;delete dA.pdfAli;if(res&&res.ok.includes(a))dA.pdfMio=true;if(it.tipo!=="meta")dA.aliados=[a];
+  for(const a of duenos(targets)){
+    const as=slug(a),dA={...it.d},rows=grp(a).filter(r=>targets.includes(r));
+    dA.metas=Object.fromEntries(rows.filter(r=>hasM(it.d.metas?.[r])).map(r=>[r,it.d.metas[r]]));delete dA.objU;delete dA.objM;delete dA.pdf;delete dA.pdfName;delete dA.pdfAli;if(res&&res.ok.includes(a))dA.pdfMio=true;if(it.tipo!=="meta")dA.aliados=rows;
     b.set(doc(fs,"pub_ali",it.id+"_"+as),{as,ms:it.ms,marca:it.marca,tipo:it.tipo,mes:it.mes,creado:serverTimestamp(),aprobadoPor:S.user.name,d:dA});
   }
   await b.commit();
 }
 const genPw=()=>{const c="ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";return[...crypto.getRandomValues(new Uint32Array(10))].map(x=>c[x%c.length]).join("")};
 async function crearUsuarios(){
-  const list=[...(S.user.role==="adm"?[]:[["adm",ADMIN]]),...JEFES.map(j=>["jefe",j]),...ESPS.map(e=>["esp",e]),...MARCAS.map(m=>["brand",m]),...ALIADOS.map(a=>["ali",a])].filter(([r,n])=>!(r==="jefe"&&n===S.user.name));
+  const list=[...(S.user.role==="adm"?[]:[["adm",ADMIN]]),...JEFES.map(j=>["jefe",j]),...ESPS.map(e=>["esp",e]),...MARCAS.map(m=>["brand",m]),...LOGINS.map(a=>["ali",a])].filter(([r,n])=>!(r==="jefe"&&n===S.user.name));
   const sa=secAuth(),out=[];S.creados={prog:0,total:list.length,rows:out};render();
   for(const[r,n]of list){
     const pw=genPw(),label=({adm:"Administrador: ",jefe:"Jefe: ",esp:"Especialista: ",brand:"Marca: ",ali:"Aliado: "})[r]+(r==="brand"?nom(n):n);
@@ -200,7 +203,7 @@ function achicar(file,max,lim){return new Promise((ok,ko)=>{const r=new FileRead
 
 /* ---------- PDF ---------- */
 const fechaHora=t=>t?.seconds?new Date(t.seconds*1000).toLocaleString("es-CO",{day:"numeric",month:"long",year:"numeric",hour:"2-digit",minute:"2-digit"}):"";
-const pdfMetas=(d,solo)=>{const ent=ALIADOS.filter(a=>hasM(d.metas?.[a])&&(!solo||a===solo));if(!ent.length)return"";const t=sumMetas({metas:Object.fromEntries(ent.map(a=>[a,d.metas[a]]))});
+const pdfMetas=(d,solo)=>{const ent=ALIADOS.filter(a=>hasM(d.metas?.[a])&&(!solo||grp(solo).includes(a)));if(!ent.length)return"";const t=sumMetas({metas:Object.fromEntries(ent.map(a=>[a,d.metas[a]]))});
   return`<table class="g"><thead><tr><th>Aliado</th><th class="n">Unidades</th><th class="n">Millones</th><th>Categoría</th><th>Premio</th></tr></thead><tbody>${ent.map(a=>{const m=d.metas[a];return`<tr><td>${esc(a)}</td><td class="n">${mU(m)?num(mU(m)):""}</td><td class="n">${mM(m)?"$"+num(mM(m))+" M":""}</td><td>${esc(m.cat)}</td><td>${esc(m.premio||"")}</td></tr>`}).join("")}</tbody>${ent.length>1?`<tfoot><tr><th>Total</th><th class="n">${t.u?num(t.u):""}</th><th class="n">${t.m?"$"+num(t.m)+" M":""}</th><th></th><th></th></tr></tfoot>`:""}</table>`};
 const pdfPagos=p=>{const pr=(p||[]).some(x=>x.premio);return`<table class="g"><thead><tr><th>Referencia</th><th class="n">Pago aliado</th><th class="n">Pago staff</th><th class="n">Pago asesor</th>${pr?"<th>Premio</th>":""}</tr></thead><tbody>${(p||[]).map(x=>`<tr><td>${esc(x.ref)}</td><td class="n">${money(x.ali)}</td><td class="n">${money(x.staff)}</td><td class="n">${money(x.ase)}</td>${pr?`<td>${esc(x.premio||"")}</td>`:""}</tr>`).join("")}</tbody></table>`};
 function pdfOpen(titulo,body){
@@ -231,16 +234,18 @@ function abrirPDF(it){
 function abrirPDFAliado(a){
   const ap=db.items.filter(i=>i.estado==="aprobado"&&forAli(i,a)),by=t=>ap.filter(i=>i.tipo===t);
   const metas=by("meta"),dias=by("dia").sort((x,y)=>x.d.fecha.localeCompare(y.d.fecha)),ofs=by("oferta").sort((x,y)=>x.d.desde.localeCompare(y.d.desde));
-  const tu=metas.reduce((s,i)=>s+mU(i.d.metas[a]),0),tm=metas.reduce((s,i)=>s+mM(i.d.metas[a]),0);
+  const tu=sumA(metas,a,mU),tm=sumA(metas,a,mM),sub=!!SUBS[a];
   const blk=i=>{const d=i.d;return`<div class="blk"><h3>${esc(nomIt(i))} · ${i.tipo==="meta"?"Meta volante":esc(d.titulo||"")}</h3><div class="k">${i.tipo==="dia"?fdate(d.fecha):fdate(d.desde)+" – "+fdate(d.hasta)} · Aprobado por ${esc(i.por||"")}</div>${pdfMetas(d,a)?`<p><b>${i.tipo==="dia"?"Meta del día":"Meta"}:</b></p>${pdfMetas(d,a)}`:""}<p><b>Pagos:</b></p>${pdfPagos(d.pagos)}${d.cond?`<p><b>Condiciones:</b></p><div class="cond">${esc(d.cond)}</div>`:""}</div>`};
   pdfOpen(`Incentivos ${a} ${mesLabel(S.mes)}`,`<header><div><div class="k">Plataforma de incentivos TYT</div><h1>${esc(a)}</h1><div class="k">Incentivos aprobados · ${esc(mesLabel(S.mes))}</div></div></header>
-  <h2>Resumen de metas volantes</h2>${metas.length?`<table class="g"><thead><tr><th>Marca</th><th>Línea</th><th class="n">Unidades</th><th class="n">Millones</th><th>Categoría</th><th>Premio</th><th>Aprobado por</th></tr></thead><tbody>${metas.map(i=>{const m=i.d.metas[a];return`<tr><td>${esc(nomIt(i))}</td><td>${linea(i.marca)}</td><td class="n">${mU(m)?num(mU(m)):""}</td><td class="n">${mM(m)?"$"+num(mM(m))+" M":""}</td><td>${esc(m.cat)}</td><td>${esc(m.premio||"")}</td><td>${esc(i.por||"")}</td></tr>`}).join("")}</tbody><tfoot><tr><th colspan="2">Total</th><th class="n">${tu?num(tu):""}</th><th class="n">${tm?"$"+num(tm)+" M":""}</th><th colspan="3"></th></tr></tfoot></table>`:`<p class="k">No hay metas volantes aprobadas.</p>`}
+  <h2>Resumen de metas volantes</h2>${metas.length?`<table class="g"><thead><tr><th>Marca</th>${sub?"<th>Proyecto</th>":""}<th>Línea</th><th class="n">Unidades</th><th class="n">Millones</th><th>Categoría</th><th>Premio</th><th>Aprobado por</th></tr></thead><tbody>${metas.flatMap(i=>filasDe(i.d,a).map(r=>[i,r])).map(([i,r])=>{const m=i.d.metas[r];return`<tr><td>${esc(nomIt(i))}</td>${sub?`<td>${esc(r)}</td>`:""}<td>${linea(i.marca)}</td><td class="n">${mU(m)?num(mU(m)):""}</td><td class="n">${mM(m)?"$"+num(mM(m))+" M":""}</td><td>${esc(m.cat)}</td><td>${esc(m.premio||"")}</td><td>${esc(i.por||"")}</td></tr>`}).join("")}</tbody><tfoot><tr><th colspan="${sub?3:2}">Total</th><th class="n">${tu?num(tu):""}</th><th class="n">${tm?"$"+num(tm)+" M":""}</th><th colspan="3"></th></tr></tfoot></table>`:`<p class="k">No hay metas volantes aprobadas.</p>`}
   ${metas.length?`<h2>Detalle de metas volantes</h2>${metas.map(blk).join("")}`:""}<h2>Días de marca (${dias.length})</h2>${dias.length?dias.map(blk).join(""):`<p class="k">No hay días de marca aprobados.</p>`}<h2>Ofertas específicas (${ofs.length})</h2>${ofs.length?ofs.map(blk).join(""):`<p class="k">No hay ofertas aprobadas.</p>`}`);
 }
 
 /* ---------- vistas ---------- */
 const logo=(m,big)=>db.logos[m]?`<img class="logo${big?" lg":""}" src="${db.logos[m]}" alt="Logo ${esc(nom(m))}">`:`<span class="logo${big?" lg":""}" aria-hidden="true">${esc(nom(m).slice(0,2).toUpperCase())}</span>`;
-const forAli=(it,a)=>it.tipo==="meta"?hasM(it.d.metas?.[a]):(it.d.aliados==="todos"||(it.d.aliados||[]).includes(a));
+const forAli=(it,a)=>grp(a).some(r=>it.tipo==="meta"?hasM(it.d.metas?.[r]):(it.d.aliados==="todos"||(it.d.aliados||[]).includes(r)));
+const filasDe=(d,a)=>grp(a).filter(r=>hasM(d.metas?.[r]));
+const sumA=(l,a,f)=>l.reduce((s,i)=>s+filasDe(i.d,a).reduce((t,r)=>t+f(i.d.metas[r]),0),0);
 const calName=x=>x.marca==="TECNOLOGIA"?(x.tec||"Tecnología"):nom(x.marca);
 const myEntry=k=>(db.cal[k]||[]).find(x=>x.marca===curBrand());
 const myDays=()=>Object.keys(db.cal).filter(k=>k.startsWith(S.mes)&&myEntry(k)).sort();
@@ -249,6 +254,7 @@ const curBrand=()=>S.user.role==="brand"?S.user.name:S.ab;
 const nomIt=it=>nom(it.marca)+(it.d?.tec?" ("+it.d.tec+")":"");
 function payTable(p){const pr=(p||[]).some(x=>x.premio);return`<table class="stack"><thead><tr><th>Referencia</th><th class="n">Pago aliado</th><th class="n">Pago staff</th><th class="n">Pago asesor</th>${pr?"<th>Premio</th>":""}</tr></thead><tbody>${(p||[]).map(r=>`<tr><td>${esc(r.ref)}</td><td class="n">${money(r.ali)}</td><td class="n">${money(r.staff)}</td><td class="n">${money(r.ase)}</td>${pr?`<td>${esc(r.premio||"—")}</td>`:""}</tr>`).join("")}</tbody></table>`}
 function metaBlock(d,ali,txt){
+  if(ali&&SUBS[ali]){const rows=filasDe(d,ali);if(!rows.length)return"";const t=sumMetas({metas:Object.fromEntries(rows.map(r=>[r,d.metas[r]]))});return`<div class="hero"><div><span class="mut">${txt||"Tu meta"} (total)</span><b>${ub(t.u,t.m)}</b></div>${d.desde?`<div><span class="mut">Vigencia</span><b style="font-size:16px">${fdate(d.desde)} – ${fdate(d.hasta)}</b></div>`:""}</div><table class="stack"><thead><tr><th>Proyecto</th><th class="n">Unidades</th><th class="n">Millones</th><th>Cat.</th><th>Premio</th></tr></thead><tbody>${rows.map(r=>{const m=d.metas[r];return`<tr><td>${esc(r)}</td><td class="n">${mU(m)?num(mU(m)):""}</td><td class="n">${mM(m)?"$"+num(mM(m))+" M":""}</td><td>${esc(m.cat)}</td><td>${esc(m.premio||"")}</td></tr>`}).join("")}</tbody></table>`}
   if(ali){const m=d.metas?.[ali];if(!hasM(m))return"";return`<div class="hero"><div><span class="mut">${txt||"Tu meta"}</span><b>${ub(mU(m),mM(m))}</b></div><div><span class="mut">Categoría</span><b>${esc(m.cat)}</b></div>${m.premio?`<div><span class="mut">Premio</span><b style="font-size:16px">${esc(m.premio)}</b></div>`:""}${d.desde?`<div><span class="mut">Vigencia</span><b style="font-size:16px">${fdate(d.desde)} – ${fdate(d.hasta)}</b></div>`:""}</div>`}
   const ent=ALIADOS.filter(a=>hasM(d.metas?.[a]));if(!ent.length)return"";const t=sumMetas(d);
   return`<div class="hero"><div><span class="mut">Objetivo total</span><b>${ub(t.u,t.m)}</b></div>${d.desde?`<div><span class="mut">Vigencia</span><b style="font-size:16px">${fdate(d.desde)} – ${fdate(d.hasta)}</b></div>`:""}</div><details><summary>Meta por aliado (${ent.length})</summary><table class="stack"><thead><tr><th>Aliado</th><th class="n">Unidades</th><th class="n">Millones</th><th>Cat.</th><th>Premio</th></tr></thead><tbody>${ent.map(a=>{const m=d.metas[a];return`<tr><td>${esc(a)}</td><td class="n">${mU(m)?num(mU(m)):""}</td><td class="n">${mM(m)?"$"+num(mM(m))+" M":""}</td><td>${esc(m.cat)}</td><td>${esc(m.premio||"")}</td></tr>`}).join("")}</tbody></table></details>`;
@@ -352,10 +358,11 @@ async function generarPdfsAliados(it,targets){
   const{b64}=await leerPartes("adjuntos",it.d.pdf);
   toast("Leyendo el PDF de la marca…");
   const an=await analizarPdf(b64Bytes(b64),ALIADOS),ok=[],faltan=[];
-  for(const a of targets){
-    if(!an.encontrados.includes(a)){faltan.push(a);continue}
-    toast(`Generando PDF por aliado ${ok.length+1} de ${targets.length}…`);
-    const data=await blobB64(await pdfParaAliado(an,a)),id=it.id+"_"+slug(a),n=Math.ceil(data.length/PART);
+  const own=duenos(targets);
+  for(const a of own){
+    if(!grp(a).some(r=>an.encontrados.includes(r))){faltan.push(a);continue}
+    toast(`Generando PDF por aliado ${ok.length+1} de ${own.length}…`);
+    const data=await blobB64(await pdfParaAliado(an,grp(a))),id=it.id+"_"+slug(a),n=Math.ceil(data.length/PART);
     for(let i=0;i<n;i++)await setDoc(doc(fs,"adj_ali_partes",id+"_"+i),{as:slug(a),i,data:data.slice(i*PART,(i+1)*PART)});
     await setDoc(doc(fs,"adj_ali",id),{as:slug(a),partes:n,nombre:it.d.pdfName||"incentivo.pdf"});ok.push(a);
   }
@@ -422,7 +429,7 @@ const toJpg=cv=>new Promise((ok,ko)=>cv.toBlob(b=>b?b.arrayBuffer().then(x=>ok(n
 async function pdfParaAliado(an,aliado){
   const pgs=[];
   for(const pg of an.paginas){const c=document.createElement("canvas");c.width=pg.cv.width;c.height=pg.cv.height;const x=c.getContext("2d");x.drawImage(pg.cv,0,0);
-    pg.bands.forEach(bd=>{if(bd.a!==aliado){x.fillStyle="#d9d9d9";x.fillRect(pg.xL,bd.t,pg.xR-pg.xL,bd.b-bd.t)}});
+    pg.bands.forEach(bd=>{if(!(Array.isArray(aliado)?aliado:[aliado]).includes(bd.a)){x.fillStyle="#d9d9d9";x.fillRect(pg.xL,bd.t,pg.xR-pg.xL,bd.b-bd.t)}});
     pgs.push({jpg:await toJpg(c),w:c.width,h:c.height,pw:pg.pw,ph:pg.ph})}
   return jpgsToPdf(pgs);
 }
@@ -479,12 +486,12 @@ function daySel(vis,card){
 }
 const linBtns=()=>`<div class="tabs" style="margin:0">${["Todas","Terminales","Tecnología"].map(x=>`<button class="tab" aria-selected="${S.lin===x}" data-lin="${x}">${x}</button>`).join("")}</div>`;
 function resumenAliado(l,a){
-  const t={u:l.reduce((s,i)=>s+mU(i.d.metas[a]),0),m:l.reduce((s,i)=>s+mM(i.d.metas[a]),0)};
-  return`<div class="card pn"><div class="row" style="justify-content:space-between;align-items:flex-end"><div><span class="mut">Todas las metas volantes (unidades y millones se suman por separado)</span><div class="row" style="gap:24px">${t.u?`<div class="big">${num(t.u)} <span style="font-size:18px">und</span></div>`:""}${t.m?`<div class="big">$${num(t.m)} <span style="font-size:18px">millones</span></div>`:""}</div></div><span class="mut">${l.length} marca${l.length>1?"s":""}</span></div><table class="stack" style="margin-top:12px"><thead><tr><th>Marca</th><th>Línea</th><th class="n">Unidades</th><th class="n">Millones</th><th>Categoría</th><th>Premio</th><th>Vigencia</th></tr></thead><tbody>${l.map(i=>{const m=i.d.metas[a];return`<tr><td><span class="row" style="gap:8px">${logo(i.marca)}${esc(nomIt(i))}</span></td><td>${linea(i.marca)}</td><td class="n">${mU(m)?num(mU(m)):""}</td><td class="n">${mM(m)?"$"+num(mM(m))+" M":""}</td><td>${esc(m.cat)}</td><td>${esc(m.premio||"")}</td><td>${fdate(i.d.desde)} – ${fdate(i.d.hasta)}</td></tr>`}).join("")}</tbody></table><p class="note">Abajo está el detalle de pagos de cada marca.</p></div>`;
+  const t={u:sumA(l,a,mU),m:sumA(l,a,mM)},sub=!!SUBS[a];
+  return`<div class="card pn"><div class="row" style="justify-content:space-between;align-items:flex-end"><div><span class="mut">Todas las metas volantes (unidades y millones se suman por separado)</span><div class="row" style="gap:24px">${t.u?`<div class="big">${num(t.u)} <span style="font-size:18px">und</span></div>`:""}${t.m?`<div class="big">$${num(t.m)} <span style="font-size:18px">millones</span></div>`:""}</div></div><span class="mut">${l.length} marca${l.length>1?"s":""}</span></div><table class="stack" style="margin-top:12px"><thead><tr><th>Marca</th>${sub?"<th>Proyecto</th>":""}<th>Línea</th><th class="n">Unidades</th><th class="n">Millones</th><th>Categoría</th><th>Premio</th><th>Vigencia</th></tr></thead><tbody>${l.flatMap(i=>filasDe(i.d,a).map(r=>[i,r])).map(([i,r])=>{const m=i.d.metas[r];return`<tr><td><span class="row" style="gap:8px">${logo(i.marca)}${esc(nomIt(i))}</span></td>${sub?`<td>${esc(r)}</td>`:""}<td>${linea(i.marca)}</td><td class="n">${mU(m)?num(mU(m)):""}</td><td class="n">${mM(m)?"$"+num(mM(m))+" M":""}</td><td>${esc(m.cat)}</td><td>${esc(m.premio||"")}</td><td>${fdate(i.d.desde)} – ${fdate(i.d.hasta)}</td></tr>`}).join("")}</tbody></table><p class="note">Abajo está el detalle de pagos de cada marca.</p></div>`;
 }
 function viewAli(){
   const a=S.user.name,vis=db.items.filter(i=>forAli(i,a)&&(S.lin==="Todas"||linea(i.marca)===S.lin));
-  let h=`<div class="row" style="justify-content:space-between;margin-bottom:12px"><h1>Mis incentivos de ${mesCorto(S.mes)}</h1>${linBtns()}</div>`+tabs([["meta","Meta volante"],["dia","Días de marca"],["oferta","Ofertas"]]);
+  let h=`<div class="row" style="justify-content:space-between;margin-bottom:12px"><h1>Mis incentivos de ${mesCorto(S.mes)}</h1>${linBtns()}</div>`+`<div class="card pn"><div class="row" style="justify-content:space-between;align-items:center"><div><b>Todos mis incentivos de ${mesCorto(S.mes)} en un PDF</b><p class="note" style="margin:2px 0 0">Resumen y total de metas volantes, días de marca y ofertas aprobadas.</p></div><button type="button" class="btn" data-act="pdfali"${db.items.length?"":" disabled"}>Descargar PDF de mis metas</button></div></div>`+tabs([["meta","Meta volante"],["dia","Días de marca"],["oferta","Ofertas"]]);
   const l=vis.filter(i=>i.tipo===S.tab).sort((x,y)=>S.tab==="dia"?x.d.fecha.localeCompare(y.d.fecha):0);
   if(S.tab==="meta"&&l.length)h+=resumenAliado(l,a);
   if(S.tab==="dia"){h+=`<div class="card"><h3 style="margin-bottom:4px">Calendario de días de marca</h3><p class="note" style="margin:0 0 10px">Toca un día para ver solo sus incentivos.</p>${calendar(S.calDay)}</div>`;const ds=daySel(vis,i=>itemCard(i,"ali"));if(ds)return h+ds}
@@ -500,7 +507,7 @@ function viewAdmin(){
 function viewEsp(){
   const a=S.fA,vis=db.items.filter(i=>(!a||forAli(i,a))&&(S.lin==="Todas"||linea(i.marca)===S.lin));
   let h=`<div class="row" style="justify-content:space-between;margin-bottom:12px"><h1>Incentivos aprobados de ${mesCorto(S.mes)}</h1>${linBtns()}</div>`;
-  h+=`<div class="card pn"><label for="fa">Aliado</label><select id="fa"><option value="">Todos los aliados</option>${ALIADOS.map(x=>`<option${a===x?" selected":""}>${esc(x)}</option>`).join("")}</select>${a?`<button type="button" class="btn" style="margin-top:12px" data-act="pdfali">Descargar PDF de ${esc(a)}</button><p class="note">Incluye el resumen de metas volantes, los días de marca y las ofertas aprobadas de este aliado en ${mesCorto(S.mes)}.</p>`:`<p class="note">Elige un aliado para ver solo sus incentivos y descargar su PDF.</p>`}</div>`;
+  h+=`<div class="card pn"><label for="fa">Aliado</label><select id="fa"><option value="">Todos los aliados</option>${LOGINS.map(x=>`<option${a===x?" selected":""}>${esc(x)}</option>`).join("")}</select>${a?`<button type="button" class="btn" style="margin-top:12px" data-act="pdfali">Descargar PDF de ${esc(a)}</button><p class="note">Incluye el resumen de metas volantes, los días de marca y las ofertas aprobadas de este aliado en ${mesCorto(S.mes)}.</p>`:`<p class="note">Elige un aliado para ver solo sus incentivos y descargar su PDF.</p>`}</div>`;
   h+=tabs([["meta","Metas volantes"],["dia","Días de marca"],["oferta","Ofertas"]]);
   const l=vis.filter(i=>i.tipo===S.tab).sort((x,y)=>S.tab==="dia"?x.d.fecha.localeCompare(y.d.fecha):ts(y)-ts(x));
   if(S.tab==="meta"&&a&&l.length)h+=resumenAliado(l,a);
@@ -509,7 +516,7 @@ function viewEsp(){
 }
 function viewLogin(){
   const opt=(g,arr,f)=>`<optgroup label="${g}">${arr.map(x=>`<option value="${f}|${esc(x)}">${f==="brand"?nom(x):esc(x)}</option>`).join("")}</optgroup>`;
-  return`<div class="top"><b>Incentivos TYT</b><span>Metas volantes · Días de marca · Ofertas</span></div><div class="wrap"><div class="card login"><h1 style="margin-bottom:12px">Ingresar</h1><form id="flog"><p class="mut" style="margin-top:0">Cada marca ve solo lo suyo, los jefes de canal aprueban, los especialistas consultan y cada aliado ve únicamente sus incentivos aprobados.</p><label for="u">Usuario</label><select id="u">${opt("Marcas",MARCAS,"brand")}${opt("Administración",[ADMIN],"adm")}${opt("Jefes de canal",JEFES,"jefe")}${opt("Especialistas",ESPS,"esp")}${opt("Aliados",ALIADOS,"ali")}</select><label for="pw" style="margin-top:12px">Contraseña</label><input id="pw" type="password" autocomplete="current-password" required><button class="btn" style="width:100%;margin-top:16px">Entrar</button><p class="note">Tu contraseña te la entrega el jefe de canal. Si la olvidas, pídele que la restablezca.</p></form><div class="row" style="margin-top:10px"><a class="btn sec sm" style="text-decoration:none;display:inline-flex;align-items:center" href="instructivo.pdf" target="_blank" rel="noopener">Ver instructivo (PDF)</a></div></div></div>`;
+  return`<div class="top"><b>Incentivos TYT</b><span>Metas volantes · Días de marca · Ofertas</span></div><div class="wrap"><div class="card login"><h1 style="margin-bottom:12px">Ingresar</h1><form id="flog"><p class="mut" style="margin-top:0">Cada marca ve solo lo suyo, los jefes de canal aprueban, los especialistas consultan y cada aliado ve únicamente sus incentivos aprobados.</p><label for="u">Usuario</label><select id="u">${opt("Marcas",MARCAS,"brand")}${opt("Administración",[ADMIN],"adm")}${opt("Jefes de canal",JEFES,"jefe")}${opt("Especialistas",ESPS,"esp")}${opt("Aliados",LOGINS,"ali")}</select><label for="pw" style="margin-top:12px">Contraseña</label><input id="pw" type="password" autocomplete="current-password" required><button class="btn" style="width:100%;margin-top:16px">Entrar</button><p class="note">Tu contraseña te la entrega el jefe de canal. Si la olvidas, pídele que la restablezca.</p></form><div class="row" style="margin-top:10px"><a class="btn sec sm" style="text-decoration:none;display:inline-flex;align-items:center" href="instructivo.pdf" target="_blank" rel="noopener">Ver instructivo (PDF)</a></div></div></div>`;
 }
 function pwPanel(){
   if(S.pw)return`<form class="card pn" id="fpw"><h2>Cambiar contraseña</h2><div class="grid" style="margin-top:10px"><div><label for="p0">Contraseña actual</label><input id="p0" type="password" autocomplete="current-password" required></div><div><label for="p1">Nueva contraseña</label><input id="p1" type="password" autocomplete="new-password" minlength="6" required></div><div><label for="p2">Repite la nueva</label><input id="p2" type="password" autocomplete="new-password" minlength="6" required></div></div><p class="note">Mínimo 6 caracteres.</p><div class="row" style="margin-top:12px"><button class="btn">Guardar contraseña</button><button type="button" class="btn sec" data-act="pw-x">Cancelar</button></div></form>`;
@@ -586,7 +593,7 @@ app.addEventListener("click",async e=>{
   else if(a==="edit"&&it){S.edit=it.id;S.tab=it.tipo;if(it.tipo==="dia")S.dia=it.d.fecha;S.ofImgId=it.d.img||"";S.ofImg=it.d.img?db.imgs[it.d.img]||"":"";S.pdfNew=null;S.pdfId=it.d.pdf||"";S.pdfName=it.d.pdfName||"";S.pdfAli=it.d.pdfAli!==false;render();document.getElementById("f")?.scrollIntoView({behavior:"smooth",block:"start"})}
   else if(a==="editx"){resetEdit();render()}
   else if(a==="pdf"&&it)abrirPDF(it);
-  else if(a==="pdfali"&&S.fA)abrirPDFAliado(S.fA);
+  else if(a==="pdfali"&&(S.user.role==="ali"||S.fA))abrirPDFAliado(S.user.role==="ali"?S.user.name:S.fA);
   else if(a==="verpdf")abrirAdjunto(t.dataset.pdf);
   else if(a==="pdfmio"&&it)abrirPartes("adj_ali",it.id);
   else if(a==="pdfprev"&&it){const sel=document.getElementById("prev-"+it.id);if(sel)abrirPartes("adj_ali",it.id+"_"+sel.value)}

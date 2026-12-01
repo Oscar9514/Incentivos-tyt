@@ -7,7 +7,7 @@ service cloud.firestore {
     function isAdmin() { return signed() && em() == 'admin@incentivos-tyt.app'; }
     function isJefe() { return signed() && em() in ['j.gina@incentivos-tyt.app', 'j.cesar@incentivos-tyt.app', 'admin@incentivos-tyt.app']; }
     function marcas() { return ['honor','huawei','kalley','motorola','oppo','samsung','tcl','tecno','vivo','xiaomi','zte','tecnologia']; }
-    function aliados() { return ['altycom-barranquilla','conexiones-digitales','conexiones-digitales-barranquilla','contactmaster-bpo-manizales','cos-barranquilla','gnp-cali','voicetech-medellin','bentoint','cos-bogota','one-contact-bogota','vector-bogota','asiste-ing','gnp','arcos-bogota','atento-bogota','flexibleos']; }
+    function aliados() { return ['altycom-barranquilla','conexiones-digitales','conexiones-digitales-barranquilla','contactmaster-bpo-manizales','cos-barranquilla','gnp-cali','voicetech-medellin','bentoint','cos-bogota','one-contact-bogota','vector-bogota','asiste-ing','gnp','arcos-bogota','atento-bogota','flexibleos','interactivo','brm']; }
     function isEsp() { return signed() && em() in ['e.correa-ramirez-oscar-ivan@incentivos-tyt.app', 'e.vargas-martinez-jorge-andres@incentivos-tyt.app', 'e.velasquez-moreno-john-fernando@incentivos-tyt.app', 'e.martinez-poveda-carlos-andres@incentivos-tyt.app', 'e.zapata-gonzalez-vladimir@incentivos-tyt.app']; }
     function isMarca(ms) { return signed() && ms in marcas() && em() == 'm.' + ms + '@incentivos-tyt.app'; }
     function isAliado(as) { return signed() && as in aliados() && em() == 'a.' + as + '@incentivos-tyt.app'; }
